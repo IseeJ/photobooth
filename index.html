@@ -54,6 +54,10 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 .count { position: absolute; z-index: 3; top: 12px; left: 50%; transform: translateX(-50%); min-width: 88px; padding-top: 6px;
   text-align: center; color: #fff; background: rgba(0,0,0,.62); font-size: 64px; font-weight: 700; line-height: 1.15; pointer-events: none; }
 .count:empty { display: none; }
+.wash, .grain { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.wash { mix-blend-mode: overlay; }
+.grain { mix-blend-mode: soft-light; background-size: 100px 100px; background-image:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .flash { position: absolute; z-index: 4; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .flash.on { animation: flash .45s ease-out; }
 @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
@@ -64,15 +68,19 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 #stage > .finder { width: 100%; }
 .sheetbox { container-type: inline-size; width: min(100%, max(190px, calc(66vh * var(--ar, .6)))); }
 .sheet { position: relative; display: grid; aspect-ratio: var(--ar, .6); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
-.cell { position: relative; display: grid; place-items: center; overflow: hidden; font-size: 12px; }
+.cell { position: relative; isolation: isolate; display: grid; place-items: center; overflow: hidden; font-size: 12px; }
 .cell:not(.taken):not(.live) { outline: 1px dashed currentColor; outline-offset: -1px; opacity: .3; }
 .cell.taken { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
-.cell.taken img { display: block; width: 100%; height: 100%; }
-.cell .redo { position: absolute; inset: auto 0 0 0; text-align: center; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; letter-spacing: .1em; padding: 1px 0; opacity: 0; }
+/* a taken photo sits in exactly the window the live frame used, so nothing moves at the snap */
+.cell.taken img { display: block; position: absolute; left: var(--mat, 0px); top: var(--mat, 0px);
+  width: calc(100% - 2 * var(--mat, 0px)); height: calc(100% - 2 * var(--mat, 0px)); }
+.cell > .wash, .cell > .grain { inset: var(--mat, 0px); }
+.cell .redo { position: absolute; z-index: 2; inset: auto 0 0 0; text-align: center; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; letter-spacing: .1em; padding: 1px 0; opacity: 0; }
 .cell.taken:hover .redo, .cell.taken:focus-visible .redo { opacity: 1; }
 @media (hover: none) { .cell .redo { opacity: .85; } }
-.sheet .finder { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
-.sheet .finder.whole { position: relative; inset: auto; height: auto; aspect-ratio: 4 / 3; }
+.win { position: absolute; inset: var(--mat, 0); overflow: hidden; }
+.sheet .finder { position: absolute; inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  aspect-ratio: 4 / 3; height: auto; width: 100%; }
 .sheet .count { font-size: clamp(20px, 13cqw, 46px); min-width: 0; padding: 2px 12px; top: 5px; }
 .sheet .tag { font-size: 10px; left: 4px; bottom: 4px; padding: 0 5px; }
 .sheet .foot { position: absolute; left: 8%; right: 8%; text-align: center; font-style: italic;
@@ -80,8 +88,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 
 /* themes: paper furniture around the photos */
 .th-post .cell, .th-album .cell, .th-christmas .cell { padding: var(--mat, 0); background: #fff; }
-.th-post .cell > .finder, .th-album .cell > .finder, .th-christmas .cell > .finder { inset: var(--mat, 0); }
-.th-post .cell, .th-christmas .cell { outline: 2px dotted var(--paper, #fff); outline-offset: -2px; }
 .decor { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .th-album .cell { box-shadow: 0 .5cqw 1.4cqw rgba(0, 0, 0, .25); }
 .band { position: absolute; left: 0; right: 0; height: 1.5cqw; pointer-events: none;
@@ -93,12 +99,12 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 .tear { position: absolute; left: 6%; right: 6%; border-top: 1px dashed currentColor; opacity: .4; pointer-events: none; }
 
 .shots { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.shot { position: relative; aspect-ratio: 4 / 3; padding: 0; background: none; border: 1px dashed var(--line); color: var(--muted); cursor: pointer; overflow: hidden; }
+.shot { position: relative; isolation: isolate; aspect-ratio: 4 / 3; padding: 0; background: none; border: 1px dashed var(--line); color: var(--muted); cursor: pointer; overflow: hidden; }
 .shot[disabled] { cursor: default; }
 .shot:not([disabled]) { border-style: solid; border-color: var(--ink); }
 .shot.next { border-color: var(--ink); color: var(--ink); }
 .shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.shot span { position: absolute; inset: auto 0 0 0; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; letter-spacing: .1em; padding: 1px 0; }
+.shot span { position: absolute; z-index: 2; inset: auto 0 0 0; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; letter-spacing: .1em; padding: 1px 0; }
 .shoot { display: flex; justify-content: center; align-items: center; min-height: 68px; margin-top: 22px; }
 .shutter { width: 68px; height: 68px; border-radius: 50%; border: 1px solid var(--ink); background: none; cursor: pointer; padding: 5px; }
 .shutter::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--ink); transition: transform .15s; }
@@ -232,6 +238,9 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     together: { label: 'together',   note: '' },
     turns:    { label: 'take turns', note: '' },
   };
+  // deep emerald shadows washing into warm amber highlights, with a heavy vignette
+  const WKW = { fade: 'rgba(4,15,12,.75)', cool: 'rgba(0,168,120,.25)', warm: 'rgba(255,170,50,.18)' };
+  const WASH = `radial-gradient(circle at center, transparent 45%, ${WKW.fade} 100%), linear-gradient(135deg, ${WKW.cool} 0%, ${WKW.warm} 100%)`;
   const FILTERS = {
     bw:      { label: 'b&w',     css: 'grayscale(1) contrast(1.12)' },
     noir:    { label: 'noir',    css: 'grayscale(1) contrast(1.55) brightness(.95)' },
@@ -240,7 +249,8 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     vintage: { label: 'vintage', css: 'sepia(.28) saturate(.75) contrast(.78) brightness(1.12) hue-rotate(-8deg)' },
     curtain: { label: 'curtain', css: 'sepia(.18) saturate(.85) contrast(.82) brightness(1.08) hue-rotate(-14deg)' },
     amber:   { label: 'amber',   css: 'sepia(.45) saturate(1.5) contrast(1.15) brightness(.98)' },
-    red:     { label: 'red',     css: 'sepia(.3) saturate(2.1) hue-rotate(-22deg) contrast(1.3) brightness(.88)' },
+    romcom:  { label: 'romcom',  css: 'contrast(1.25) brightness(.88) saturate(1.35) sepia(.18) hue-rotate(-8deg) blur(.4px)',
+               wash: WASH, grain: .22 },
     colour:  { label: 'colour',  css: 'none' },
   };
   const PAPERS = {
@@ -257,12 +267,12 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     album:  { label: 'album' },     // white prints with corner mounts
     // these five are whole looks: picking one also sets the film and the paper
     romcom:    { label: 'romcom',    set: { filter: 'vintage', paper: 'cream' } },   // hearts in the gaps
-    red:       { label: 'red',       set: { filter: 'red',     paper: 'black' } },   // red rules and a seal
+    red:       { label: 'red',       set: { filter: 'romcom',  paper: 'black' } },   // red rules and a seal
     whimsy:    { label: 'whimsy',    set: { filter: 'colour',  paper: 'white' } },   // sparkles and a wavy line
     sepia:     { label: 'sepia',     set: { filter: 'sepia',   paper: 'cream' } },   // double rule, small ornament
     christmas: { label: 'christmas', set: { filter: 'curtain', paper: 'white' } },   // candy bands, stamps, stars
   };
-  const EXACT = { curtain: 8, red: 12 };   // films whose print repeats the live filter exactly (value: grain)
+  const EXACT = { curtain: 8, romcom: 0 };   // films whose print repeats the live filter exactly (value: grain)
   // a plain coloured surface, with paper grain, for the strip to lie on in the saved picture
   const BACKS = {
     none:  { label: 'none' },
@@ -387,6 +397,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       p.tag.textContent = n === 1 ? '' : (idx + 1) + (id === me ? ' · you' : '');
     });
     finder.style.setProperty('--cols', turns ? 1 : shape(n).cols);
+    grade(finder);
     updateSending();
   }
   // in a big group taking turns, only the person on deck sends video
@@ -400,6 +411,15 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   }
 
   /* ---------- the strip, with the camera in the frame being filled ---------- */
+  // the wash and grain layers a film asks for, over one live or taken frame
+  function grade(host) {
+    const F = FILTERS[opts.filter];
+    let w = host.querySelector(':scope > .wash'), g = host.querySelector(':scope > .grain');
+    if (!w) { w = document.createElement('span'); w.className = 'wash'; host.append(w); }
+    if (!g) { g = document.createElement('span'); g.className = 'grain'; host.append(g); }
+    w.style.background = F.wash || 'none';
+    g.style.opacity = F.grain || 0;
+  }
   const pc = v => (v * 100).toFixed(3) + 'cqw';
   let sheetSig = '', sheetImgs = [];
   function buildSheet() {
@@ -424,13 +444,15 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
           const r = document.createElement('span'); r.className = 'redo'; r.textContent = 'redo';
           cell.append(im, r); sheetImgs.push(im);
           cell.onclick = () => { if (busy) return; frames[i] = null; paintShots(); send({ t: 'clear', i }); };
-        } else if (i === next) { cell.append(finder); }
+        } else if (i === next) {
+          const win = document.createElement('span'); win.className = 'win';
+          win.append(finder); cell.append(win);
+        }
         else { cell.textContent = String(i + 1); }
         sheet.append(cell);
       });
       sheet.append(Object.assign(document.createElement('div'), { className: 'foot' }));
       const add = cls => sheet.append(Object.assign(document.createElement('span'), { className: cls }));
-      if (opts.theme === 'post') { add('band t'); add('band b'); }
       if (opts.theme === 'ticket') {
         for (let k = 1; k < g.rows; k++) {
           const top = (g.head + k * g.fh + (k - .5) * g.gy) / H * 100 + '%';
@@ -442,29 +464,32 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
         const tear = document.createElement('span'); tear.className = 'tear';
         tear.style.bottom = (g.foot * .88 / H * 100) + '%'; sheet.append(tear);
       }
-      if (THEMES[opts.theme].set) sheet.append(Object.assign(document.createElement('canvas'), { className: 'decor' }));
+      if (THEMES[opts.theme].set || STAMP(opts.theme)) sheet.append(Object.assign(document.createElement('canvas'), { className: 'decor' }));
     }
     const dc = sheet.querySelector('.decor');
     if (dc) { dc.width = g.W; dc.height = H; decor(dc.getContext('2d'), g, H, P); }
     $('#sheetbox').style.setProperty('--ar', (g.W / H).toFixed(4));
     sheet.className = 'sheet th-' + opts.theme;
-    sheet.style.setProperty('--mat', pc(g.fw * .035 / g.W));
+    sheet.style.setProperty('--mat', pc(framePad(g) / g.W));
     sheet.style.setProperty('--paper', P.bg);
     sheet.style.background = P.bg; sheet.style.color = P.ink;
     sheet.style.padding = `${pc(g.head / g.W)} ${pc(g.M / g.W)} ${pc(g.foot / g.W)}`;
     sheet.style.columnGap = pc(g.gx / g.W); sheet.style.rowGap = pc(g.gy / g.W);
-    sheetImgs.forEach(im => { im.style.filter = FILTERS[opts.filter].css; });
+    sheetImgs.forEach(im => { im.style.filter = FILTERS[opts.filter].css; grade(im.parentElement); });
     const foot = sheet.querySelector('.foot');
     if (foot) { foot.textContent = cap; foot.style.top = g.cols > 1 ? '3%' : 'auto'; foot.style.bottom = g.cols > 1 ? 'auto' : '2.5%'; }
-    // a photo holding several people is kept whole, the way it prints
-    finder.classList.toggle('whole', g.cols > 1 && opts.format === 'together' && roster.length > 1);
+    // the photo is captured at 4:3 and then cropped into its frame; show exactly that
+    const pad = framePad(g), iw = g.fw - 2 * pad, ih = g.fh - 2 * pad;
+    const whole = opts.format === 'together' && roster.length > 1;   // several people are kept whole
+    const box = whole ? Math.min(iw, ih * 4 / 3) : Math.max(iw, ih * 4 / 3);
+    finder.style.width = (box / iw * 100).toFixed(3) + '%';
     finder.hidden = next < 0;
     $('#sheetbox').hidden = false;
   }
   function setView(v) {
     view = v; sheetSig = '';
     $('#viewBtn').textContent = v === 'strip' ? 'booth view' : 'strip view';
-    if (v !== 'strip') { $('#sheetbox').hidden = true; finder.hidden = false; finder.classList.remove('whole'); $('#stage').append(finder); }
+    if (v !== 'strip') { $('#sheetbox').hidden = true; finder.hidden = false; finder.style.width = ''; $('#stage').append(finder); }
     paintShots();
   }
 
@@ -478,7 +503,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       if (f) {
         const im = document.createElement('img'); im.src = f.url; im.alt = ''; im.style.filter = FILTERS[opts.filter].css;
         const r = document.createElement('span'); r.textContent = 'redo';
-        b.append(im, r); b.setAttribute('aria-label', 'Redo photo ' + (i + 1));
+        b.append(im, r); grade(b); b.setAttribute('aria-label', 'Redo photo ' + (i + 1));
         b.onclick = () => { if (busy) return; frames[i] = null; paintShots(); send({ t: 'clear', i }); };
       } else { b.textContent = String(i + 1); b.disabled = true; }
       host.append(b);
@@ -582,7 +607,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     if (stream) stream.getTracks().forEach(t => t.stop()); stream = sendStream = null; cloned = false;
     for (const [, p] of panels) { p.video.srcObject = null; p.el.remove(); } panels.clear();
     busy = false; frames = blank(); me = 'solo'; roster = [me]; $('#count').textContent = '';
-    sheetSig = ''; $('#stage').append(finder); finder.hidden = false;
+    sheetSig = ''; $('#stage').append(finder); finder.hidden = false; finder.style.width = '';
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
     $('#booth').hidden = $('#print').hidden = true; $('#home').hidden = false; $('#joinCode').value = '';
   }
@@ -697,6 +722,32 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       p[i] = r + n; p[i + 1] = g + n; p[i + 2] = b + n;
     }
   }
+  let grainTile = null;
+  function washOver(x) {
+    const lay = document.createElement('canvas'); lay.width = FW; lay.height = FH;
+    const lx = lay.getContext('2d');
+    const lin = lx.createLinearGradient(0, 0, FW, FH);           // 135deg, top-left to bottom-right
+    lin.addColorStop(0, WKW.cool); lin.addColorStop(1, WKW.warm);
+    lx.fillStyle = lin; lx.fillRect(0, 0, FW, FH);
+    const R = Math.hypot(FW, FH) / 2;                            // circle out to the farthest corner
+    const rad = lx.createRadialGradient(FW / 2, FH / 2, R * .45, FW / 2, FH / 2, R);
+    rad.addColorStop(0, 'rgba(4,15,12,0)'); rad.addColorStop(1, WKW.fade);
+    lx.fillStyle = rad; lx.fillRect(0, 0, FW, FH);
+    x.save(); x.globalCompositeOperation = 'overlay'; x.drawImage(lay, 0, 0); x.restore();
+  }
+  function grainOver(x, amount) {
+    if (!grainTile) {
+      grainTile = document.createElement('canvas'); grainTile.width = grainTile.height = 200;
+      const tx = grainTile.getContext('2d'), d = tx.createImageData(200, 200);
+      for (let i = 0; i < d.data.length; i += 4) {
+        d.data[i] = Math.random() * 255; d.data[i + 1] = Math.random() * 255;
+        d.data[i + 2] = Math.random() * 255; d.data[i + 3] = 255;
+      }
+      tx.putImageData(d, 0, 0);
+    }
+    x.save(); x.globalCompositeOperation = 'soft-light'; x.globalAlpha = amount;
+    x.fillStyle = x.createPattern(grainTile, 'repeat'); x.fillRect(0, 0, FW, FH); x.restore();
+  }
   function develop(x, f) {
     if (f !== 'colour') {
       const d = x.getImageData(0, 0, FW, FH), p = d.data;
@@ -726,19 +777,46 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
         p[i] = r; p[i + 1] = g; p[i + 2] = b;
       }
       x.putImageData(d, 0, 0);
-      const glow = { vintage: .15, amber: .06 }[f] || 0;
+      const F = FILTERS[f];
+      if (F.wash) washOver(x);
+      if (F.grain) grainOver(x, F.grain);
+      const glow = { vintage: .15, amber: .06, romcom: .05 }[f] || 0;
       if (glow) haze(x, glow);
     }
     const v = x.createRadialGradient(FW / 2, FH / 2, FH * .45, FW / 2, FH / 2, FW * .72);
-    const edge = { colour: .12, vintage: .18, curtain: .1 }[f] ?? .3;
+    const edge = { colour: .12, vintage: .18, curtain: .1, romcom: .05 }[f] ?? .3;
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,' + edge + ')');
     x.fillStyle = v; x.fillRect(0, 0, FW, FH);
   }
   // the paper: one column down a strip, or two across on a card
+  const STAMP = t => t === 'post' || t === 'christmas';
   function paper(n, cap) {
-    return opts.shape === 'card' && cardable(n)
+    const g = opts.shape === 'card' && cardable(n)
       ? { cols: 2, rows: n / 2, W: 1200, M: 60, fw: 525, fh: 540, gx: 30, gy: 24, head: cap ? 230 : 110, foot: 130 }
       : { cols: 1, rows: n, W: W, M: M, fw: FW, fh: FH, gx: 0, gy: GAP, head: M, foot: FOOT };
+    return g;
+  }
+  const PAD = { album: .035, post: .035, christmas: .035 };   // how far a theme insets the photo in its frame
+  const framePad = g => Math.round(g.fw * (PAD[opts.theme] || 0));
+  const holeR = g => Math.round(g.fw * .035) * .46;
+  // the scalloped edge of every stamp, punched right through to the paper
+  function punch(x, g, P) {
+    const r = holeR(g), pitch = Math.round(g.fw * .035) * 1.5;
+    const nx = Math.max(4, Math.round(g.fw / pitch)), ny = Math.max(4, Math.round(g.fh / pitch));
+    x.fillStyle = P.bg;
+    for (let i = 0; i < g.cols * g.rows; i++) {
+      const px = g.M + (i % g.cols) * (g.fw + g.gx), py = g.head + Math.floor(i / g.cols) * (g.fh + g.gy);
+      for (let k = 0; k <= nx; k++) {
+        const cx = px + g.fw * k / nx;
+        x.beginPath(); x.arc(cx, py, r, 0, 7); x.fill();
+        x.beginPath(); x.arc(cx, py + g.fh, r, 0, 7); x.fill();
+      }
+      for (let k = 0; k <= ny; k++) {
+        const cy = py + g.fh * k / ny;
+        x.beginPath(); x.arc(px, cy, r, 0, 7); x.fill();
+        x.beginPath(); x.arc(px + g.fw, cy, r, 0, 7); x.fill();
+      }
+    }
   }
   // a single face fills its cell; a photo holding several people is kept whole
   function place(x, src, dx0, dy0, dw, dh, crop) {
@@ -777,14 +855,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   }
   // theme furniture that sits under the photos
   function dressPaper(x, g, H, P) {
-    if (opts.theme === 'post') {
-      const h = Math.round(g.W * .014);
-      airmail(x, g.W, 0, h); airmail(x, g.W, H - h, h);
-      x.save(); x.translate(g.M * .42, H * .52); x.rotate(-Math.PI / 2);
-      x.fillStyle = inkA(P.ink, .38); x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = `${Math.round(g.W * .013)}px "Courier Prime", "Courier New", monospace`;
-      x.fillText('P A R   A V I O N', 0, 0); x.restore();
-    }
     if (opts.theme === 'ticket') {
       x.fillStyle = inkA(P.ink, .13);
       const r = g.M * .34;
@@ -802,25 +872,11 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   function dressFrame(x, px, py, pw, ph, P) {
     const th = opts.theme;
     if (th !== 'post' && th !== 'album' && th !== 'christmas') return 0;
-    const pad = Math.round(pw * .035);
+    const pad = Math.round(pw * PAD[th]);
     if (th === 'album') { x.save(); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = pad; x.shadowOffsetY = pad * .35; }
     x.fillStyle = mixHex(P.bg, '#ffffff', .88);
     x.fillRect(px, py, pw, ph);
     if (th === 'album') x.restore();
-    if (th !== 'album') {                      // punch the stamp's edges
-      x.fillStyle = P.bg;
-      const r = pad * .46, nx = Math.max(4, Math.round(pw / (pad * 1.5))), ny = Math.max(4, Math.round(ph / (pad * 1.5)));
-      for (let i = 0; i <= nx; i++) {
-        const cx = px + pw * i / nx;
-        x.beginPath(); x.arc(cx, py, r, 0, 7); x.fill();
-        x.beginPath(); x.arc(cx, py + ph, r, 0, 7); x.fill();
-      }
-      for (let i = 0; i <= ny; i++) {
-        const cy = py + ph * i / ny;
-        x.beginPath(); x.arc(px, cy, r, 0, 7); x.fill();
-        x.beginPath(); x.arc(px + pw, cy, r, 0, 7); x.fill();
-      }
-    }
     return pad;
   }
   // little diagonal holders at each corner of a print
@@ -831,7 +887,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + sx * s, cy); x.lineTo(cx, cy + sy * s); x.closePath(); x.fill();
     });
   }
-  function postmark(x, g, P) {
+  function postmark(x, g, H, P) {
     const cx = g.M + g.fw * .24, cy = g.head + g.fh * .18, R = g.fw * .115;
     x.save();
     x.strokeStyle = inkA(P.ink, .32); x.fillStyle = inkA(P.ink, .32);
@@ -863,6 +919,13 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     const th = opts.theme, top = g.head, bottom = H - g.foot, rowY = k => g.head + k * (g.fh + g.gy);
     const gapY = k => g.head + k * g.fh + (k - .5) * g.gy;
     x.save();
+    if (STAMP(th)) punch(x, g, P);
+    if (th === 'post') {
+      const h = Math.round(g.W * .014);
+      airmail(x, g.W, 0, h); airmail(x, g.W, H - h, h);
+      rail(x, 'P A R   A V I O N', g.M * .42, H * .5, g.W * .013, inkA(P.ink, .4));
+      postmark(x, g, H, P);
+    }
     if (th === 'romcom') {
       x.strokeStyle = inkA(P.ink, .3); x.lineWidth = 2;
       x.strokeRect(g.M * .34, g.M * .34, g.W - g.M * .68, H - g.M * .68);
@@ -932,8 +995,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       place(x, d, px, py, pw, ph, f.cols === 1 && f.rows === 1);
       if (opts.theme === 'album') corners(x, px, py, pw, ph, P);
     });
-    if (opts.theme === 'post') postmark(x, g, P);
-    if (THEMES[opts.theme].set) decor(x, g, H, P);
+    if (THEMES[opts.theme].set || STAMP(opts.theme)) decor(x, g, H, P);
     const now = new Date();
     const date = String(now.getDate()).padStart(2, '0') + ' ' + ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][now.getMonth()] + ' ' + now.getFullYear();
     x.fillStyle = P.ink; x.textBaseline = 'middle';
