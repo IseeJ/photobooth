@@ -122,7 +122,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 /* print */
 #print { text-align: center; }
 .printer { display: inline-block; margin-top: 10px; }
-.slot { width: 290px; max-width: 100%; height: 16px; background: var(--slot); border-radius: 3px; position: relative; z-index: 2; box-shadow: inset 0 -5px 0 rgba(255,255,255,.07); }
+.slot { width: 290px; max-width: 100%; margin: 0 auto; height: 16px; background: var(--slot); border-radius: 3px; position: relative; z-index: 2; box-shadow: inset 0 -5px 0 rgba(255,255,255,.07); }
 .chute { overflow: hidden; padding: 0 30px 60px; margin-top: -3px; }
 .chute img { display: block; width: var(--sw, 220px); max-width: 100%; margin: 0 auto; transform: translateY(-101%); }
 .chute.printing img { animation: print var(--dur, 4.6s) steps(34, end) forwards; }
@@ -135,6 +135,8 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   75%  { transform: translateY(31px) rotate(-1.4deg); }
   100% { transform: translateY(34px) rotate(-2.2deg); box-shadow: 0 14px 30px rgba(0,0,0,.22); }
 }
+/* the strip laid on a coloured backdrop: shown flat, as the saved picture */
+.chute.scene img { animation: none; transform: translateY(26px); width: 320px; box-shadow: 0 10px 26px rgba(0,0,0,.22); }
 .after { display: flex; gap: 22px; justify-content: center; align-items: baseline; flex-wrap: wrap; margin-top: 8px; }
 .tweak { max-width: 420px; margin: 36px auto 0; text-align: left; }
 @media (prefers-reduced-motion: reduce) {
@@ -214,6 +216,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
       <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
       <div class="row"><span>theme</span><span class="row" data-pick="theme"></span></div>
+      <div class="row"><span>behind</span><span class="row" data-pick="back"></span></div>
       <div class="row"><span><label for="caption2">note</label></span><input class="field cap" id="caption2" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
       <p class="small">the strip changes as you do. save as many versions as you like.</p>
     </div>
@@ -260,13 +263,22 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     christmas: { label: 'christmas', set: { filter: 'curtain', paper: 'white' } },   // candy bands, stamps, stars
   };
   const EXACT = { curtain: 8, red: 12 };   // films whose print repeats the live filter exactly (value: grain)
+  // a plain coloured surface, with paper grain, for the strip to lie on in the saved picture
+  const BACKS = {
+    none:  { label: 'none' },
+    blue:  { label: 'blue',  color: '#8499B0' },
+    olive: { label: 'olive', color: '#8C8D4E' },
+    cream: { label: 'cream', color: '#E6DFCE' },
+    rose:  { label: 'rose',  color: '#D9AFAE' },
+    ink:   { label: 'ink',   color: '#2A2A2E' },
+  };
   const cardable = n => n >= 4 && n % 2 === 0;   // two across needs an even number
   const MAX_PEOPLE = 6, TOGETHER_MAX = 3, FW = 1040, FH = 780, W = 1200, M = 80, GAP = 36, FOOT = 230, SEAM = 6;
   const ID = code => 'faraway-booth-' + code.toLowerCase();
   const shape = n => (n >= 5 ? { cols: 3, rows: 2 } : n === 4 ? { cols: 2, rows: 2 } : { cols: Math.max(1, n), rows: 1 });
   const finder = $('#finder');
   let view = 'strip';                    // 'strip': the camera sits in the frame it will fill
-  const opts = { count: 4, shape: 'strip', format: 'together', filter: 'bw', paper: 'white', theme: 'none', caption: '' };
+  const opts = { count: 4, shape: 'strip', format: 'together', filter: 'bw', paper: 'white', theme: 'none', back: 'none', caption: '' };
   const blank = () => new Array(opts.count).fill(null);
 
   let stream = null, sendStream = null, cloned = false, peer = null, isHost = true, code = '', me = 'solo';
@@ -290,6 +302,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     if (FILTERS[o.filter]) opts.filter = o.filter;
     if (PAPERS[o.paper]) opts.paper = o.paper;
     if (THEMES[o.theme]) opts.theme = o.theme;
+    if (BACKS[o.back]) opts.back = o.back;
     if (typeof o.caption === 'string') {
       opts.caption = o.caption.slice(0, 36);
       document.querySelectorAll('.cap').forEach(el => { if (document.activeElement !== el) el.value = opts.caption; });
@@ -335,7 +348,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     if (!cardable(opts.count)) opts.shape = 'strip';
     $('#shapeRow').hidden = !cardable(opts.count);
     mk(COUNTS, 'count', true); mk(SHAPES, 'shape'); mk(FORMATS, 'format');
-    mk(FILTERS, 'filter'); mk(PAPERS, 'paper'); mk(THEMES, 'theme');
+    mk(FILTERS, 'filter'); mk(PAPERS, 'paper'); mk(THEMES, 'theme'); mk(BACKS, 'back');
     $('#formatNote').textContent = locked
       ? 'more than ' + TOGETHER_MAX + ' people, so every photo is one person, in turn.'
       : FORMATS[opts.format].note;
@@ -581,6 +594,35 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       const n = Math.floor(ac.sampleRate * .07), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
       const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; g.gain.value = .3; s.connect(g).connect(ac.destination); s.start();
+    } catch {}
+  }
+  const calm = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
+  function noise(sec) {
+    const n = Math.max(1, Math.floor(ac.sampleRate * sec));
+    const b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+  // the only sound the booth makes once the strip is out: it settling on the surface
+  function land(delay) {
+    if (!ac || calm) return;
+    try {
+      const t = ac.currentTime + delay;
+      const s = ac.createBufferSource(); s.buffer = noise(.3);
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300; lp.Q.value = .6;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(.0001, t);
+      g.gain.exponentialRampToValueAtTime(.09, t + .012);
+      g.gain.exponentialRampToValueAtTime(.0001, t + .26);
+      s.connect(lp); lp.connect(g); g.connect(ac.destination);
+      s.start(t); s.stop(t + .3);
+      const r = ac.createBufferSource(); r.buffer = noise(.16);   // the paper itself
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = .7;
+      const rg = ac.createGain();
+      rg.gain.setValueAtTime(.0001, t); rg.gain.exponentialRampToValueAtTime(.018, t + .02);
+      rg.gain.exponentialRampToValueAtTime(.0001, t + .15);
+      r.connect(bp); bp.connect(rg); rg.connect(ac.destination);
+      r.start(t); r.stop(t + .18);
     } catch {}
   }
   function cover(x, v, dx, dy, dw, dh) {
@@ -915,6 +957,33 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     }
     return c;
   }
+  // lay the finished strip on a textured, single-colour surface
+  function onBackdrop(strip) {
+    const oh = Math.min(3000, Math.round(strip.height * 1.42)), k = oh / (strip.height * 1.42);
+    const sw = strip.width * k, sh = strip.height * k, ow = Math.round(Math.max(sw * 1.9, oh * .75));
+    const c = document.createElement('canvas'); c.width = ow; c.height = oh; const x = c.getContext('2d');
+    x.fillStyle = BACKS[opts.back].color; x.fillRect(0, 0, ow, oh);
+    // paper grain: a small tile of light and dark specks, repeated
+    const t = document.createElement('canvas'); t.width = t.height = 256;
+    const tx = t.getContext('2d'), d = tx.createImageData(256, 256);
+    for (let i = 0; i < d.data.length; i += 4) {
+      const v = Math.random(); d.data[i] = d.data[i + 1] = d.data[i + 2] = v < .5 ? 0 : 255; d.data[i + 3] = Math.random() * 22;
+    }
+    tx.putImageData(d, 0, 0);
+    x.fillStyle = x.createPattern(t, 'repeat'); x.fillRect(0, 0, ow, oh);
+    // a few loose fibres
+    for (let i = 0; i < 260; i++) {
+      const fx = Math.random() * ow, fy = Math.random() * oh, a = Math.random() * Math.PI, l = 8 + Math.random() * 26;
+      x.strokeStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${.03 + Math.random() * .05})`; x.lineWidth = 1;
+      x.beginPath(); x.moveTo(fx, fy); x.lineTo(fx + Math.cos(a) * l, fy + Math.sin(a) * l); x.stroke();
+    }
+    const v = x.createRadialGradient(ow / 2, oh / 2, oh * .35, ow / 2, oh / 2, oh * .85);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.16)');
+    x.fillStyle = v; x.fillRect(0, 0, ow, oh);
+    x.save(); x.shadowColor = 'rgba(0,0,0,.38)'; x.shadowBlur = oh * .018; x.shadowOffsetY = oh * .007;
+    x.drawImage(strip, (ow - sw) / 2, (oh - sh) / 2, sw, sh); x.restore();
+    return c;
+  }
   async function doPrint() {
     if (printing || busy || nextEmpty() >= 0 || !$('#print').hidden) return;
     printing = true;
@@ -933,11 +1002,12 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   }
   $('#stripImg').addEventListener('animationend', e => {
     const chute = $('#chute');
-    if (e.animationName === 'print') { chute.classList.remove('printing'); chute.classList.add('done'); }
+    if (e.animationName === 'print') { chute.classList.remove('printing'); chute.classList.add('done'); land(.4); }
     if (e.animationName === 'drop') {
       $('#stripImg').onload = null;          // later changes swap the picture, they don't reprint it
       $('#printMsg').textContent = 'here you go.';
       $('#after').hidden = $('#tweak').hidden = false;
+      if (opts.back !== 'none') refresh();   // the strip prints bare, then is laid on its backdrop
     }
   });
   // redraw the printed strip in place while the look is being changed
@@ -949,7 +1019,9 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     try {
       do {
         pending = false;
-        stripUrl = (await buildStrip(frames)).toDataURL('image/jpeg', .92);
+        const strip = await buildStrip(frames), scene = opts.back !== 'none';
+        stripUrl = (scene ? onBackdrop(strip) : strip).toDataURL('image/jpeg', .92);
+        $('#chute').classList.toggle('scene', scene);
         const img = $('#stripImg'); img.onload = null; img.src = stripUrl;
       } while (pending);
     } finally { printing = false; }
@@ -984,7 +1056,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   $('#shutter').onclick = () => { const i = nextEmpty(); if (busy || i < 0) return; send({ t: 'go', i }); run(i); };
   $('#printBtn').onclick = () => { send({ t: 'print' }); doPrint(); };
   $('#saveBtn').onclick = () => {
-    const name = ['photobooth', code.toLowerCase(), opts.filter, opts.paper].join('-') + '.jpg';
+    const name = ['photobooth', code.toLowerCase(), opts.filter, opts.paper].concat(opts.back === 'none' ? [] : [opts.back]).join('-') + '.jpg';
     const a = document.createElement('a'); a.href = stripUrl; a.download = name;
     document.body.append(a); a.click(); a.remove();
   };
