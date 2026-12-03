@@ -10,9 +10,9 @@
   --bg: #EFEDE8; --ink: #1B1B1B; --muted: #8A8780; --line: #D6D3CC; --slot: #1B1B1B;
   --mono: "Courier Prime", "Courier New", Courier, monospace;
 }
-/*@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: dark) {
   :root { --bg: #161616; --ink: #E9E6DF; --muted: #86837C; --line: #333; --slot: #000; color-scheme: dark; }
-}*/
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 400 15px/1.55 var(--mono); min-height: 100vh; }
@@ -57,7 +57,26 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 .flash { position: absolute; z-index: 4; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .flash.on { animation: flash .45s ease-out; }
 @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
-.under { color: var(--muted); margin-top: 8px; }
+.under { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--muted); margin-top: 8px; }
+
+/* strip view: the paper itself, with the camera live in the frame you are about to fill */
+.stage { display: grid; justify-items: center; }
+#stage > .finder { width: 100%; }
+.sheetbox { container-type: inline-size; width: min(100%, max(190px, calc(66vh * var(--ar, .6)))); }
+.sheet { position: relative; display: grid; aspect-ratio: var(--ar, .6); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
+.cell { position: relative; display: grid; place-items: center; overflow: hidden; font-size: 12px; }
+.cell:not(.taken):not(.live) { outline: 1px dashed currentColor; outline-offset: -1px; opacity: .3; }
+.cell.taken { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.cell.taken img { display: block; width: 100%; height: 100%; }
+.cell .redo { position: absolute; inset: auto 0 0 0; text-align: center; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; letter-spacing: .1em; padding: 1px 0; opacity: 0; }
+.cell.taken:hover .redo, .cell.taken:focus-visible .redo { opacity: 1; }
+@media (hover: none) { .cell .redo { opacity: .85; } }
+.sheet .finder { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+.sheet .finder.whole { position: relative; inset: auto; height: auto; aspect-ratio: 4 / 3; }
+.sheet .count { font-size: clamp(20px, 13cqw, 46px); min-width: 0; padding: 2px 12px; top: 5px; }
+.sheet .tag { font-size: 10px; left: 4px; bottom: 4px; padding: 0 5px; }
+.sheet .foot { position: absolute; left: 8%; right: 8%; text-align: center; font-style: italic;
+  font-size: clamp(9px, 3.6cqw, 15px); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .shots { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .shot { position: relative; aspect-ratio: 4 / 3; padding: 0; background: none; border: 1px dashed var(--line); color: var(--muted); cursor: pointer; overflow: hidden; }
@@ -133,11 +152,17 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
         <button class="link" id="leaveBtn" type="button">leave</button>
       </div>
     </div>
-    <div class="finder" id="finder">
-      <div class="count" id="count" aria-live="assertive"></div>
-      <div class="flash" id="flash"></div>
+    <div class="stage" id="stage">
+      <div class="sheetbox" id="sheetbox" hidden><div class="sheet" id="sheet"></div></div>
+      <div class="finder" id="finder">
+        <div class="count" id="count" aria-live="assertive"></div>
+        <div class="flash" id="flash"></div>
+      </div>
     </div>
-    <div class="under"><span id="status" role="status">just you</span></div>
+    <div class="under">
+      <span id="status" role="status">just you</span>
+      <button class="link" id="viewBtn" type="button">booth view</button>
+    </div>
     <div class="shots" id="shots"></div>
     <div class="shoot">
       <button class="shutter" id="shutter" type="button" aria-label="Take the next photo"></button>
@@ -203,6 +228,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   const ID = code => 'faraway-booth-' + code.toLowerCase();
   const shape = n => (n >= 5 ? { cols: 3, rows: 2 } : n === 4 ? { cols: 2, rows: 2 } : { cols: Math.max(1, n), rows: 1 });
   const finder = $('#finder');
+  let view = 'strip';                    // 'strip': the camera sits in the frame it will fill
   const opts = { count: 4, format: 'together', filter: 'bw', paper: 'white', caption: '' };
   const blank = () => new Array(opts.count).fill(null);
 
@@ -312,11 +338,62 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     if (t.enabled !== on) t.enabled = on;
   }
 
-  /* ---------- the four photos ---------- */
+  /* ---------- the strip, with the camera in the frame being filled ---------- */
+  const pc = v => (v * 100).toFixed(3) + 'cqw';
+  let sheetSig = '', sheetImgs = [];
+  function buildSheet() {
+    const n = frames.length, cap = opts.caption.trim(), g = paper(n, cap), P = PAPERS[opts.paper];
+    const H = g.head + g.rows * g.fh + (g.rows - 1) * g.gy + g.foot, next = nextEmpty();
+    const sheet = $('#sheet');
+    // paper, film and note change without rebuilding, so the live frame never blinks
+    const sig = [n, g.cols, next, frames.map(f => (f ? 1 : 0)).join('')].join('|');
+    if (sig !== sheetSig) {
+      sheetSig = sig; sheetImgs = [];
+      $('#stage').append(finder);                       // park it while the cells are rebuilt
+      sheet.textContent = '';
+      sheet.style.gridTemplateColumns = `repeat(${g.cols}, minmax(0, 1fr))`;
+      sheet.style.gridTemplateRows = `repeat(${g.rows}, minmax(0, 1fr))`;
+      frames.forEach((f, i) => {
+        const cell = document.createElement(f ? 'button' : 'div');
+        cell.className = 'cell' + (f ? ' taken' : i === next ? ' live' : '');
+        if (f) {
+          cell.type = 'button'; cell.setAttribute('aria-label', 'Redo photo ' + (i + 1));
+          const im = document.createElement('img'); im.src = f.url; im.alt = '';
+          im.style.objectFit = f.cols === 1 && f.rows === 1 ? 'cover' : 'contain';
+          const r = document.createElement('span'); r.className = 'redo'; r.textContent = 'redo';
+          cell.append(im, r); sheetImgs.push(im);
+          cell.onclick = () => { if (busy) return; frames[i] = null; paintShots(); send({ t: 'clear', i }); };
+        } else if (i === next) { cell.append(finder); }
+        else { cell.textContent = String(i + 1); }
+        sheet.append(cell);
+      });
+      sheet.append(Object.assign(document.createElement('div'), { className: 'foot' }));
+    }
+    $('#sheetbox').style.setProperty('--ar', (g.W / H).toFixed(4));
+    sheet.style.background = P.bg; sheet.style.color = P.ink;
+    sheet.style.padding = `${pc(g.head / g.W)} ${pc(g.M / g.W)} ${pc(g.foot / g.W)}`;
+    sheet.style.columnGap = pc(g.gx / g.W); sheet.style.rowGap = pc(g.gy / g.W);
+    sheetImgs.forEach(im => { im.style.filter = FILTERS[opts.filter].css; });
+    const foot = sheet.querySelector('.foot');
+    if (foot) { foot.textContent = cap; foot.style.top = g.cols > 1 ? '3%' : 'auto'; foot.style.bottom = g.cols > 1 ? 'auto' : '2.5%'; }
+    // a photo holding several people is kept whole, the way it prints
+    finder.classList.toggle('whole', g.cols > 1 && opts.format === 'together' && roster.length > 1);
+    finder.hidden = next < 0;
+    $('#sheetbox').hidden = false;
+  }
+  function setView(v) {
+    view = v; sheetSig = '';
+    $('#viewBtn').textContent = v === 'strip' ? 'booth view' : 'strip view';
+    if (v !== 'strip') { $('#sheetbox').hidden = true; finder.hidden = false; finder.classList.remove('whole'); $('#stage').append(finder); }
+    paintShots();
+  }
+
+  /* ---------- the photos ---------- */
   function paintShots() {
     const host = $('#shots'), n = nextEmpty(), full = n < 0, many = roster.length > 1, total = frames.length;
-    host.textContent = ''; host.style.setProperty('--n', total === 6 ? 3 : total);
-    frames.forEach((f, i) => {
+    const onStrip = view === 'strip' && total > 0;
+    host.textContent = ''; host.hidden = onStrip; host.style.setProperty('--n', total === 6 ? 3 : total);
+    if (!onStrip) frames.forEach((f, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'shot' + (i === n ? ' next' : '');
       if (f) {
         const im = document.createElement('img'); im.src = f.url; im.alt = ''; im.style.filter = FILTERS[opts.filter].css;
@@ -326,6 +403,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       } else { b.textContent = String(i + 1); b.disabled = true; }
       host.append(b);
     });
+    if (onStrip) buildSheet();
     $('#shutter').hidden = full; $('#shutter').disabled = busy; $('#printBtn').hidden = !full;
     let hint;
     if (busy) hint = 'hold still…';
@@ -359,7 +437,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     try { sendStream = new MediaStream([stream.getVideoTracks()[0].clone()]); cloned = true; }
     catch { sendStream = stream; cloned = false; }
     isHost = !joinCode; code = joinCode || newCode(); me = 'solo'; roster = [me];
-    frames = blank(); busy = false;
+    frames = blank(); busy = false; sheetSig = '';
     $('#home').hidden = true; $('#print').hidden = true; $('#booth').hidden = false;
     showCode(); paintOpts();
     const online = !!window.Peer;
@@ -424,6 +502,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     if (stream) stream.getTracks().forEach(t => t.stop()); stream = sendStream = null; cloned = false;
     for (const [, p] of panels) { p.video.srcObject = null; p.el.remove(); } panels.clear();
     busy = false; frames = blank(); me = 'solo'; roster = [me]; $('#count').textContent = '';
+    sheetSig = ''; $('#stage').append(finder); finder.hidden = false;
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
     $('#booth').hidden = $('#print').hidden = true; $('#home').hidden = false; $('#joinCode').value = '';
   }
@@ -532,9 +611,9 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       if (cap) { x.textAlign = 'center'; fitItalic(x, cap, g.W - 2 * g.M, 64, 28); x.fillText(cap, g.W / 2, g.head / 2 + 10); }
       const fy = H - g.foot / 2;
       x.globalAlpha = .55; x.font = '22px "Courier Prime", "Courier New", monospace';
-      // x.textAlign = 'left';   x.fillText('photobooth', g.M, fy);
-      // x.textAlign = 'center'; x.fillText(n + ' exposures', g.W / 2, fy);
-      x.textAlign = 'center';  x.fillText(date, g.W - g.M, fy);
+      x.textAlign = 'left';   x.fillText('photobooth', g.M, fy);
+      x.textAlign = 'center'; x.fillText(n + ' exposures', g.W / 2, fy);
+      x.textAlign = 'right';  x.fillText(date, g.W - g.M, fy);
       x.globalAlpha = 1;
     } else {
       const top = H - g.foot;
@@ -565,12 +644,12 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     const chute = $('#chute');
     if (e.animationName === 'print') { chute.classList.remove('printing'); chute.classList.add('done'); }
     if (e.animationName === 'drop') {
-      $('#stripImg').onload = null;          
+      $('#stripImg').onload = null;          // later changes swap the picture, they don't reprint it
       $('#printMsg').textContent = 'here you go.';
       $('#after').hidden = $('#tweak').hidden = false;
     }
   });
- 
+  // redraw the printed strip in place while the look is being changed
   let pending = false;
   async function refresh() {
     if ($('#print').hidden || $('#tweak').hidden || !frames.length || !frames.every(Boolean)) return;
@@ -588,7 +667,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     $('#print').hidden = true; $('#booth').hidden = false; window.scrollTo(0, 0); paintOpts();
   }
 
-
+  /* ---------- wiring ---------- */
   $('#startBtn').onclick = () => enter('');
   const tryJoin = () => {
     const c = cleanCode($('#joinCode').value);
@@ -618,6 +697,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     const a = document.createElement('a'); a.href = stripUrl; a.download = name;
     document.body.append(a); a.click(); a.remove();
   };
+  $('#viewBtn').onclick = () => setView(view === 'strip' ? 'booth' : 'strip');
   $('#backBtn').onclick = () => { send({ t: 'back' }); backToBooth(); };
   $('#againBtn').onclick = () => { send({ t: 'again' }); resetShots(); };
   window.addEventListener('pagehide', () => { try { peer && peer.destroy(); } catch {} });
