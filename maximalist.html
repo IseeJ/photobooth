@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photobooth</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap">
+<style>
+:root {
+  --bg: #EFEDE8; --ink: #1B1B1B; --muted: #8A8780; --line: #D6D3CC; --slot: #1B1B1B;
+  --mono: "Courier Prime", "Courier New", Courier, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161616; --ink: #E9E6DF; --muted: #86837C; --line: #333; --slot: #000; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 15px/1.55 var(--mono); min-height: 100vh; }
+main { max-width: 560px; margin: 0 auto; padding: 48px 20px 72px; }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 1px solid var(--ink); outline-offset: 3px; }
+
+h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: uppercase; margin: 0; }
+.sub { color: var(--muted); margin: 6px 0 0; }
+.msg { color: var(--muted); min-height: 1.55em; margin: 14px 0 0; }
+
+.btn { background: none; border: 1px solid var(--ink); padding: 10px 18px; cursor: pointer; letter-spacing: .06em; }
+.btn:hover { background: var(--ink); color: var(--bg); }
+.link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { color: var(--ink); }
+.field { background: none; border: 0; border-bottom: 1px solid var(--ink); padding: 8px 2px; min-width: 0; border-radius: 0; }
+.field::placeholder { color: var(--muted); }
+
+/* home */
+#home { padding-top: 16vh; }
+.home-actions { display: grid; gap: 22px; margin-top: 44px; justify-items: start; }
+.join { display: flex; gap: 14px; align-items: flex-end; }
+.join .field { width: 7.5em; text-transform: uppercase; letter-spacing: .4em; }
+
+/* booth */
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.top .right { display: flex; gap: 16px; align-items: baseline; }
+.code { letter-spacing: .3em; font-weight: 700; }
+.finder { position: relative; isolation: isolate; aspect-ratio: 4 / 3; background: #000; overflow: hidden;
+  display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 2px; }
+.panel { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0c0c0c; }
+.panel video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+/* kept playing but out of sight, so it can still be photographed on its turn */
+.panel.off { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+.tag { position: absolute; z-index: 2; left: 8px; bottom: 8px; color: #fff; background: rgba(0,0,0,.55); padding: 0 8px; font-size: 12px; letter-spacing: .1em; pointer-events: none; }
+.tag:empty { display: none; }
+/* one countdown, centred at the top over every panel */
+.count { position: absolute; z-index: 3; top: 12px; left: 50%; transform: translateX(-50%); min-width: 88px; padding-top: 6px;
+  text-align: center; color: #fff; background: rgba(0,0,0,.62); font-size: 64px; font-weight: 700; line-height: 1.15; pointer-events: none; }
+.count:empty { display: none; }
+.flash { position: absolute; z-index: 4; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.flash.on { animation: flash .45s ease-out; }
+@keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.under { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--muted); margin-top: 8px; }
+
+/* strip view: the paper itself, with the camera live in the frame you are about to fill */
+.stage { display: grid; justify-items: center; }
+#stage > .finder { width: 100%; }
+.sheetbox { container-type: inline-size; width: min(100%, max(190px, calc(66vh * var(--ar, .6)))); }
+.sheet { position: relative; display: grid; aspect-ratio: var(--ar, .6); box-shadow: 0 4px 18px rgba(0, 0, 0, .18); }
+.cell { position: relative; display: grid; place-items: center; overflow: hidden; font-size: 12px; }
+.cell:not(.taken):not(.live) { outline: 1px dashed currentColor; outline-offset: -1px; opacity: .3; }
+.cell.taken { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.cell.taken img { display: block; width: 100%; height: 100%; }
+.cell .redo { position: absolute; inset: auto 0 0 0; text-align: center; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; letter-spacing: .1em; padding: 1px 0; opacity: 0; }
+.cell.taken:hover .redo, .cell.taken:focus-visible .redo { opacity: 1; }
+@media (hover: none) { .cell .redo { opacity: .85; } }
+.sheet .finder { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+.sheet .finder.whole { position: relative; inset: auto; height: auto; aspect-ratio: 4 / 3; }
+.sheet .count { font-size: clamp(20px, 13cqw, 46px); min-width: 0; padding: 2px 12px; top: 5px; }
+.sheet .tag { font-size: 10px; left: 4px; bottom: 4px; padding: 0 5px; }
+.sheet .foot { position: absolute; left: 8%; right: 8%; text-align: center; font-style: italic;
+  font-size: clamp(9px, 3.6cqw, 15px); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* themes: paper furniture around the photos */
+.th-post .cell, .th-album .cell, .th-christmas .cell { padding: var(--mat, 0); background: #fff; }
+.th-post .cell > .finder, .th-album .cell > .finder, .th-christmas .cell > .finder { inset: var(--mat, 0); }
+.th-post .cell, .th-christmas .cell { outline: 2px dotted var(--paper, #fff); outline-offset: -2px; }
+.decor { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.th-album .cell { box-shadow: 0 .5cqw 1.4cqw rgba(0, 0, 0, .25); }
+.band { position: absolute; left: 0; right: 0; height: 1.5cqw; pointer-events: none;
+  background: repeating-linear-gradient(115deg, #B33A2B 0 1.5cqw, transparent 1.5cqw 3cqw, #2B5390 3cqw 4.5cqw, transparent 4.5cqw 6cqw); }
+.band.t { top: 0; } .band.b { bottom: 0; }
+.notch { position: absolute; width: 2.3cqw; height: 2.3cqw; border-radius: 50%;
+  background: rgba(0, 0, 0, .13); transform: translate(-50%, -50%); pointer-events: none; }
+.notch.l { left: 0; } .notch.r { left: 100%; }
+.tear { position: absolute; left: 6%; right: 6%; border-top: 1px dashed currentColor; opacity: .4; pointer-events: none; }
+
+.shots { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.shot { position: relative; aspect-ratio: 4 / 3; padding: 0; background: none; border: 1px dashed var(--line); color: var(--muted); cursor: pointer; overflow: hidden; }
+.shot[disabled] { cursor: default; }
+.shot:not([disabled]) { border-style: solid; border-color: var(--ink); }
+.shot.next { border-color: var(--ink); color: var(--ink); }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shot span { position: absolute; inset: auto 0 0 0; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; letter-spacing: .1em; padding: 1px 0; }
+.shoot { display: flex; justify-content: center; align-items: center; min-height: 68px; margin-top: 22px; }
+.shutter { width: 68px; height: 68px; border-radius: 50%; border: 1px solid var(--ink); background: none; cursor: pointer; padding: 5px; }
+.shutter::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--ink); transition: transform .15s; }
+.shutter:hover::before { transform: scale(.92); }
+.shutter[disabled] { opacity: .35; pointer-events: none; }
+.hint { text-align: center; color: var(--muted); margin: 12px 0 0; min-height: 1.55em; }
+
+.opts { display: grid; gap: 14px; margin-top: 30px; border-top: 1px solid var(--line); padding-top: 22px; }
+.row { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: baseline; }
+.row > span:first-child { color: var(--muted); width: 4.5em; flex: none; }
+.row > .row { flex: 1; min-width: 0; }
+.small:empty { display: none; }
+.pick { background: none; border: 0; padding: 2px 0; cursor: pointer; border-bottom: 1px solid transparent; color: var(--muted); }
+.pick:hover { color: var(--ink); }
+.pick[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.pick[disabled] { opacity: .3; cursor: default; }
+.pick[disabled]:hover { color: var(--muted); }
+.row .field { flex: 1; padding: 2px; }
+.small { color: var(--muted); font-size: 13px; margin: -6px 0 0 5.6em; }
+
+/* print */
+#print { text-align: center; }
+.printer { display: inline-block; margin-top: 10px; }
+.slot { width: 290px; max-width: 100%; height: 16px; background: var(--slot); border-radius: 3px; position: relative; z-index: 2; box-shadow: inset 0 -5px 0 rgba(255,255,255,.07); }
+.chute { overflow: hidden; padding: 0 30px 60px; margin-top: -3px; }
+.chute img { display: block; width: var(--sw, 220px); max-width: 100%; margin: 0 auto; transform: translateY(-101%); }
+.chute.printing img { animation: print var(--dur, 4.6s) steps(34, end) forwards; }
+.chute.done { overflow: visible; }
+.chute.done img { animation: drop .75s cubic-bezier(.3, 0, .4, 1) forwards; }
+@keyframes print { from { transform: translateY(-101%); } to { transform: translateY(0); } }
+@keyframes drop {
+  0%   { transform: translateY(0) rotate(0); box-shadow: 0 0 0 rgba(0,0,0,0); }
+  55%  { transform: translateY(40px) rotate(-3.5deg); }
+  75%  { transform: translateY(31px) rotate(-1.4deg); }
+  100% { transform: translateY(34px) rotate(-2.2deg); box-shadow: 0 14px 30px rgba(0,0,0,.22); }
+}
+.after { display: flex; gap: 22px; justify-content: center; align-items: baseline; flex-wrap: wrap; margin-top: 8px; }
+.tweak { max-width: 420px; margin: 36px auto 0; text-align: left; }
+@media (prefers-reduced-motion: reduce) {
+  .chute.printing img, .chute.done img { animation-duration: .01s; }
+  .flash.on { animation: none; }
+}
+@media (max-width: 480px) { .small { margin-left: 0; } }
+</style>
+</head>
+<body>
+<main>
+
+  <section id="home">
+    <h1>Photobooth</h1>
+    <div class="home-actions">
+      <button class="btn" id="startBtn" type="button">start</button>
+      <div class="join">
+        <input class="field" id="joinCode" maxlength="4" placeholder="code" aria-label="Booth code" autocomplete="off">
+        <button class="link" id="joinBtn" type="button">join a friend</button>
+      </div>
+    </div>
+    <p class="msg" id="homeMsg" role="status"></p>
+  </section>
+
+  <section id="booth" hidden>
+    <div class="top">
+      <h1>Photobooth</h1>
+      <div class="right">
+        <span id="codeWrap">booth <span class="code" id="codeText"></span></span>
+        <button class="link" id="copyBtn" type="button">copy invite</button>
+        <button class="link" id="leaveBtn" type="button">leave</button>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="sheetbox" id="sheetbox" hidden><div class="sheet" id="sheet"></div></div>
+      <div class="finder" id="finder">
+        <div class="count" id="count" aria-live="assertive"></div>
+        <div class="flash" id="flash"></div>
+      </div>
+    </div>
+    <div class="under">
+      <span id="status" role="status">just you</span>
+      <button class="link" id="viewBtn" type="button">booth view</button>
+    </div>
+    <div class="shots" id="shots"></div>
+    <div class="shoot">
+      <button class="shutter" id="shutter" type="button" aria-label="Take the next photo"></button>
+      <button class="btn" id="printBtn" type="button" hidden>Print strip</button>
+    </div>
+    <p class="hint" id="hint" role="status"></p>
+
+    <div class="opts">
+      <div class="row"><span>photos</span><span class="row" data-pick="count"></span></div>
+      <div class="row" id="shapeRow" hidden><span>shape</span><span class="row" data-pick="shape"></span></div>
+      <div class="row"><span>format</span><span class="row" data-pick="format"></span></div>
+      <p class="small" id="formatNote"></p>
+      <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
+      <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
+      <div class="row"><span>theme</span><span class="row" data-pick="theme"></span></div>
+      <div class="row"><span><label for="caption">note</label></span><input class="field cap" id="caption" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
+    </div>
+  </section>
+
+  <section id="print" hidden>
+    <h1>Photobooth</h1>
+    <p class="msg" id="printMsg" role="status">printing…</p>
+    <div class="printer">
+      <div class="slot"></div>
+      <div class="chute" id="chute"><img id="stripImg" alt="Your photo strip"></div>
+    </div>
+    <div class="after" id="after" hidden>
+      <button class="btn" id="saveBtn" type="button">Save strip</button>
+      <button class="link" id="backBtn" type="button">change photos</button>
+      <button class="link" id="againBtn" type="button">start over</button>
+    </div>
+    <div class="opts tweak" id="tweak" hidden>
+      <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
+      <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
+      <div class="row"><span>theme</span><span class="row" data-pick="theme"></span></div>
+      <div class="row"><span><label for="caption2">note</label></span><input class="field cap" id="caption2" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
+      <p class="small">the strip changes as you do. save as many versions as you like.</p>
+    </div>
+  </section>
+
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const FORMATS = {
+    together: { label: 'together',   note: '' },
+    turns:    { label: 'take turns', note: '' },
+  };
+  const FILTERS = {
+    bw:      { label: 'b&w',     css: 'grayscale(1) contrast(1.12)' },
+    noir:    { label: 'noir',    css: 'grayscale(1) contrast(1.55) brightness(.95)' },
+    faded:   { label: 'faded',   css: 'grayscale(1) contrast(.82) brightness(1.12)' },
+    sepia:   { label: 'sepia',   css: 'grayscale(1) sepia(.75) contrast(.95)' },
+    vintage: { label: 'vintage', css: 'sepia(.28) saturate(.75) contrast(.78) brightness(1.12) hue-rotate(-8deg)' },
+    curtain: { label: 'curtain', css: 'sepia(.18) saturate(.85) contrast(.82) brightness(1.08) hue-rotate(-14deg)' },
+    amber:   { label: 'amber',   css: 'sepia(.45) saturate(1.5) contrast(1.15) brightness(.98)' },
+    red:     { label: 'red',     css: 'sepia(.3) saturate(2.1) hue-rotate(-22deg) contrast(1.3) brightness(.88)' },
+    colour:  { label: 'colour',  css: 'none' },
+  };
+  const PAPERS = {
+    white: { label: 'white', bg: '#F6F4EF', ink: '#1B1B1B' },
+    black: { label: 'black', bg: '#121212', ink: '#ECE9E2' },
+    cream: { label: 'cream', bg: '#EBE1CC', ink: '#3A2F22' },
+  };
+  const COUNTS = { 2: { label: '2' }, 3: { label: '3' }, 4: { label: '4' }, 6: { label: '6' } };
+  const SHAPES = { strip: { label: 'one column' }, card: { label: 'two across' } };
+  const THEMES = {
+    none:   { label: 'none' },
+    post:   { label: 'post' },      // stamp edges, airmail bands, a postmark
+    ticket: { label: 'ticket' },    // punched edges and a tear line
+    album:  { label: 'album' },     // white prints with corner mounts
+    // these five are whole looks: picking one also sets the film and the paper
+    romcom:    { label: 'romcom',    set: { filter: 'vintage', paper: 'cream' } },   // hearts in the gaps
+    red:       { label: 'red',       set: { filter: 'red',     paper: 'black' } },   // red rules and a seal
+    whimsy:    { label: 'whimsy',    set: { filter: 'colour',  paper: 'white' } },   // sparkles and a wavy line
+    sepia:     { label: 'sepia',     set: { filter: 'sepia',   paper: 'cream' } },   // double rule, small ornament
+    christmas: { label: 'christmas', set: { filter: 'curtain', paper: 'white' } },   // candy bands, stamps, stars
+  };
+  const EXACT = { curtain: 8, red: 12 };   // films whose print repeats the live filter exactly (value: grain)
+  const cardable = n => n >= 4 && n % 2 === 0;   // two across needs an even number
+  const MAX_PEOPLE = 6, TOGETHER_MAX = 3, FW = 1040, FH = 780, W = 1200, M = 80, GAP = 36, FOOT = 230, SEAM = 6;
+  const ID = code => 'faraway-booth-' + code.toLowerCase();
+  const shape = n => (n >= 5 ? { cols: 3, rows: 2 } : n === 4 ? { cols: 2, rows: 2 } : { cols: Math.max(1, n), rows: 1 });
+  const finder = $('#finder');
+  let view = 'strip';                    // 'strip': the camera sits in the frame it will fill
+  const opts = { count: 4, shape: 'strip', format: 'together', filter: 'bw', paper: 'white', theme: 'none', caption: '' };
+  const blank = () => new Array(opts.count).fill(null);
+
+  let stream = null, sendStream = null, cloned = false, peer = null, isHost = true, code = '', me = 'solo';
+  let roster = ['solo'];              // everyone in the booth, in joining order; the same on every screen
+  let hostConn = null;                // guest: the line to the host
+  const conns = new Map();            // host: guest id -> data connection
+  const calls = new Map();            // id -> media call
+  const streams = new Map();          // id -> their camera
+  const panels = new Map();           // key -> { el, video, tag }
+  let frames = [null, null, null, null], busy = false, printing = false, stripUrl = '', ac = null;
+
+  /* ---------- messages ---------- */
+  const trySend = (c, m) => { try { if (c && c.open) c.send(m); } catch {} };
+  function send(m) { if (isHost) conns.forEach(c => trySend(c, m)); else trySend(hostConn, m); }
+  const sendOpts = () => send({ t: 'opts', opts });
+  function applyOpts(o) {
+    if (!o || typeof o !== 'object') return;
+    if (COUNTS[o.count]) opts.count = +o.count;
+    if (SHAPES[o.shape]) opts.shape = o.shape;
+    if (FORMATS[o.format]) opts.format = o.format;
+    if (FILTERS[o.filter]) opts.filter = o.filter;
+    if (PAPERS[o.paper]) opts.paper = o.paper;
+    if (THEMES[o.theme]) opts.theme = o.theme;
+    if (typeof o.caption === 'string') {
+      opts.caption = o.caption.slice(0, 36);
+      document.querySelectorAll('.cap').forEach(el => { if (document.activeElement !== el) el.value = opts.caption; });
+    }
+    paintOpts();
+  }
+  function handle(m) {
+    if (!m || typeof m !== 'object') return;
+    const inBooth = $('#print').hidden;
+    if (m.t === 'opts' && !busy) applyOpts(m.opts);
+    if (m.t === 'go' && Number.isInteger(m.i)) { if (!inBooth) resetShots(); run(m.i); }
+    if (m.t === 'clear' && !busy && inBooth && Number.isInteger(m.i) && m.i >= 0 && m.i < frames.length) { frames[m.i] = null; paintShots(); }
+    if (m.t === 'print') doPrint();
+    if (m.t === 'again' && !inBooth) resetShots();
+    if (m.t === 'back' && !inBooth) backToBooth();
+    if (m.t === 'full') status('that booth is full (' + MAX_PEOPLE + ' people).');
+    if (m.t === 'roster' && !isHost && Array.isArray(m.ids) && m.ids.length <= MAX_PEOPLE && m.ids.every(x => typeof x === 'string') && m.ids.includes(me)) {
+      roster = m.ids; applyOpts(m.opts); rosterChanged();
+    }
+  }
+
+  /* ---------- options ---------- */
+  function paintOpts() {
+    const locked = roster.length > TOGETHER_MAX;   // four or more: one person per photo
+    if (locked) opts.format = 'turns';
+    const mk = (map, key, num) => document.querySelectorAll('[data-pick="' + key + '"]').forEach(host => {
+      host.textContent = '';
+      for (const k in map) {
+        const val = num ? +k : k;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.textContent = map[k].label;
+        b.setAttribute('aria-pressed', String(opts[key] === val));
+        b.disabled = locked && key === 'format' && val === 'together';
+        b.onclick = () => {
+          if (busy) return;
+          opts[key] = val;
+          if (key === 'count') opts.shape = val === 6 ? 'card' : 'strip';   // a long six is unwieldy
+          if (key === 'theme' && THEMES[val].set) Object.assign(opts, THEMES[val].set);
+          paintOpts(); sendOpts();
+        };
+        host.append(b);
+      }
+    });
+    if (!cardable(opts.count)) opts.shape = 'strip';
+    $('#shapeRow').hidden = !cardable(opts.count);
+    mk(COUNTS, 'count', true); mk(SHAPES, 'shape'); mk(FORMATS, 'format');
+    mk(FILTERS, 'filter'); mk(PAPERS, 'paper'); mk(THEMES, 'theme');
+    $('#formatNote').textContent = locked
+      ? 'more than ' + TOGETHER_MAX + ' people, so every photo is one person, in turn.'
+      : FORMATS[opts.format].note;
+    // changing the number keeps the photos already taken
+    if (frames.length > opts.count) frames.length = opts.count;
+    while (frames.length < opts.count) frames.push(null);
+    paintShots();
+    refresh();
+  }
+
+  /* ---------- the viewfinder ---------- */
+  const keyOf = id => (id === me ? '__me' : id);
+  const nextEmpty = () => frames.findIndex(f => !f);
+  const turnOf = i => roster[i % roster.length];
+  function panelFor(key) {
+    let p = panels.get(key);
+    if (!p) {
+      const el = document.createElement('div'); el.className = 'panel';
+      const video = document.createElement('video'); video.autoplay = true; video.playsInline = true; video.muted = true;
+      const tag = document.createElement('span'); tag.className = 'tag';
+      el.append(video, tag); finder.insertBefore(el, $('#count'));
+      panels.set(key, p = { el, video, tag });
+    }
+    return p;
+  }
+  function paintFinder() {
+    const n = roster.length, next = nextEmpty();
+    const turns = opts.format === 'turns' && n > 1 && next >= 0, active = turns ? turnOf(next) : null;
+    const live = new Set(roster.map(keyOf));
+    for (const [k, p] of panels) if (!live.has(k)) { p.video.srcObject = null; p.el.remove(); panels.delete(k); }
+    roster.forEach((id, idx) => {
+      const p = panelFor(keyOf(id)), s = id === me ? stream : streams.get(id) || null;
+      if (p.video.srcObject !== s) p.video.srcObject = s;
+      p.video.style.filter = FILTERS[opts.filter].css;
+      p.el.style.order = idx; p.el.classList.toggle('off', turns && id !== active);
+      p.tag.textContent = n === 1 ? '' : (idx + 1) + (id === me ? ' · you' : '');
+    });
+    finder.style.setProperty('--cols', turns ? 1 : shape(n).cols);
+    updateSending();
+  }
+  // in a big group taking turns, only the person on deck sends video
+  function updateSending() {
+    if (!cloned || !sendStream) return;
+    const t = sendStream.getVideoTracks()[0]; if (!t) return;
+    const next = nextEmpty();
+    const quiet = opts.format === 'turns' && roster.length > TOGETHER_MAX && next >= 0;
+    const on = !quiet || turnOf(next) === me;
+    if (t.enabled !== on) t.enabled = on;
+  }
+
+  /* ---------- the strip, with the camera in the frame being filled ---------- */
+  const pc = v => (v * 100).toFixed(3) + 'cqw';
+  let sheetSig = '', sheetImgs = [];
+  function buildSheet() {
+    const n = frames.length, cap = opts.caption.trim(), g = paper(n, cap), P = PAPERS[opts.paper];
+    const H = g.head + g.rows * g.fh + (g.rows - 1) * g.gy + g.foot, next = nextEmpty();
+    const sheet = $('#sheet');
+    // paper, film and note change without rebuilding, so the live frame never blinks
+    const sig = [n, g.cols, next, opts.theme, frames.map(f => (f ? 1 : 0)).join('')].join('|');
+    if (sig !== sheetSig) {
+      sheetSig = sig; sheetImgs = [];
+      $('#stage').append(finder);                       // park it while the cells are rebuilt
+      sheet.textContent = '';
+      sheet.style.gridTemplateColumns = `repeat(${g.cols}, minmax(0, 1fr))`;
+      sheet.style.gridTemplateRows = `repeat(${g.rows}, minmax(0, 1fr))`;
+      frames.forEach((f, i) => {
+        const cell = document.createElement(f ? 'button' : 'div');
+        cell.className = 'cell' + (f ? ' taken' : i === next ? ' live' : '');
+        if (f) {
+          cell.type = 'button'; cell.setAttribute('aria-label', 'Redo photo ' + (i + 1));
+          const im = document.createElement('img'); im.src = f.url; im.alt = '';
+          im.style.objectFit = f.cols === 1 && f.rows === 1 ? 'cover' : 'contain';
+          const r = document.createElement('span'); r.className = 'redo'; r.textContent = 'redo';
+          cell.append(im, r); sheetImgs.push(im);
+          cell.onclick = () => { if (busy) return; frames[i] = null; paintShots(); send({ t: 'clear', i }); };
+        } else if (i === next) { cell.append(finder); }
+        else { cell.textContent = String(i + 1); }
+        sheet.append(cell);
+      });
+      sheet.append(Object.assign(document.createElement('div'), { className: 'foot' }));
+      const add = cls => sheet.append(Object.assign(document.createElement('span'), { className: cls }));
+      if (opts.theme === 'post') { add('band t'); add('band b'); }
+      if (opts.theme === 'ticket') {
+        for (let k = 1; k < g.rows; k++) {
+          const top = (g.head + k * g.fh + (k - .5) * g.gy) / H * 100 + '%';
+          ['l', 'r'].forEach(side => {
+            const el = document.createElement('span'); el.className = 'notch ' + side;
+            el.style.top = top; sheet.append(el);
+          });
+        }
+        const tear = document.createElement('span'); tear.className = 'tear';
+        tear.style.bottom = (g.foot * .88 / H * 100) + '%'; sheet.append(tear);
+      }
+      if (THEMES[opts.theme].set) sheet.append(Object.assign(document.createElement('canvas'), { className: 'decor' }));
+    }
+    const dc = sheet.querySelector('.decor');
+    if (dc) { dc.width = g.W; dc.height = H; decor(dc.getContext('2d'), g, H, P); }
+    $('#sheetbox').style.setProperty('--ar', (g.W / H).toFixed(4));
+    sheet.className = 'sheet th-' + opts.theme;
+    sheet.style.setProperty('--mat', pc(g.fw * .035 / g.W));
+    sheet.style.setProperty('--paper', P.bg);
+    sheet.style.background = P.bg; sheet.style.color = P.ink;
+    sheet.style.padding = `${pc(g.head / g.W)} ${pc(g.M / g.W)} ${pc(g.foot / g.W)}`;
+    sheet.style.columnGap = pc(g.gx / g.W); sheet.style.rowGap = pc(g.gy / g.W);
+    sheetImgs.forEach(im => { im.style.filter = FILTERS[opts.filter].css; });
+    const foot = sheet.querySelector('.foot');
+    if (foot) { foot.textContent = cap; foot.style.top = g.cols > 1 ? '3%' : 'auto'; foot.style.bottom = g.cols > 1 ? 'auto' : '2.5%'; }
+    // a photo holding several people is kept whole, the way it prints
+    finder.classList.toggle('whole', g.cols > 1 && opts.format === 'together' && roster.length > 1);
+    finder.hidden = next < 0;
+    $('#sheetbox').hidden = false;
+  }
+  function setView(v) {
+    view = v; sheetSig = '';
+    $('#viewBtn').textContent = v === 'strip' ? 'booth view' : 'strip view';
+    if (v !== 'strip') { $('#sheetbox').hidden = true; finder.hidden = false; finder.classList.remove('whole'); $('#stage').append(finder); }
+    paintShots();
+  }
+
+  /* ---------- the photos ---------- */
+  function paintShots() {
+    const host = $('#shots'), n = nextEmpty(), full = n < 0, many = roster.length > 1, total = frames.length;
+    const onStrip = view === 'strip' && total > 0;
+    host.textContent = ''; host.hidden = onStrip; host.style.setProperty('--n', total === 6 ? 3 : total);
+    if (!onStrip) frames.forEach((f, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'shot' + (i === n ? ' next' : '');
+      if (f) {
+        const im = document.createElement('img'); im.src = f.url; im.alt = ''; im.style.filter = FILTERS[opts.filter].css;
+        const r = document.createElement('span'); r.textContent = 'redo';
+        b.append(im, r); b.setAttribute('aria-label', 'Redo photo ' + (i + 1));
+        b.onclick = () => { if (busy) return; frames[i] = null; paintShots(); send({ t: 'clear', i }); };
+      } else { b.textContent = String(i + 1); b.disabled = true; }
+      host.append(b);
+    });
+    if (onStrip) buildSheet();
+    $('#shutter').hidden = full; $('#shutter').disabled = busy; $('#printBtn').hidden = !full;
+    let hint;
+    if (busy) hint = 'hold still…';
+    else if (full) hint = 'all ' + total + ' taken. tap a photo to redo it, or print.';
+    else {
+      const who = opts.format === 'turns' && many ? (turnOf(n) === me ? ' · your turn' : ' · person ' + (roster.indexOf(turnOf(n)) + 1) + "'s turn") : '';
+      hint = 'photo ' + (n + 1) + ' of ' + total + who + '. press the button.' + (frames.some(Boolean) ? ' tap a photo to redo it.' : '');
+    }
+    $('#hint').textContent = hint;
+    paintFinder();
+  }
+  function resetShots() {
+    frames = blank(); busy = false; $('#count').textContent = '';
+    $('#print').hidden = true; $('#booth').hidden = false; paintOpts();
+  }
+
+  /* ---------- camera and room ---------- */
+  const cleanCode = v => String(v || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  const newCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)]).join('');
+  const status = t => { $('#status').textContent = t; };
+  const showCode = () => { $('#codeText').textContent = code; try { history.replaceState(null, '', '#' + code); } catch {} };
+
+  async function enter(joinCode) {
+    const msg = $('#homeMsg'); msg.textContent = 'opening the camera…';
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = "This browser can't open the camera here. Open the page over https or on localhost."; return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }); }
+    catch { msg.textContent = 'The camera is blocked. Allow camera access for this page and try again.'; return; }
+    msg.textContent = '';
+    // friends receive a copy of the camera, so it can be switched off without blanking your own view
+    try { sendStream = new MediaStream([stream.getVideoTracks()[0].clone()]); cloned = true; }
+    catch { sendStream = stream; cloned = false; }
+    isHost = !joinCode; code = joinCode || newCode(); me = 'solo'; roster = [me];
+    frames = blank(); busy = false; sheetSig = '';
+    $('#home').hidden = true; $('#print').hidden = true; $('#booth').hidden = false;
+    showCode(); paintOpts();
+    const online = !!window.Peer;
+    $('#codeWrap').hidden = $('#copyBtn').hidden = !online;
+    if (!online) { status('just you (no connection to the room server)'); return; }
+    isHost ? host() : join();
+  }
+  function attachCall(c) {
+    calls.set(c.peer, c);
+    c.on('stream', s => { streams.set(c.peer, s); paintFinder(); });
+    c.on('close', () => { if (calls.get(c.peer) === c) { calls.delete(c.peer); streams.delete(c.peer); paintFinder(); } });
+  }
+  function rosterChanged() {
+    for (const id of [...calls.keys()]) if (!roster.includes(id)) { try { calls.get(id).close(); } catch {} calls.delete(id); streams.delete(id); }
+    // whoever joined later calls everyone who was already there
+    const mine = roster.indexOf(me);
+    roster.forEach((id, idx) => { if (idx < mine && !calls.has(id)) attachCall(peer.call(id, sendStream)); });
+    status(roster.length > 1 ? roster.length + ' in the booth' : isHost ? 'waiting for friends…' : 'just you');
+    if ($('#print').hidden) resetShots(); else paintOpts();
+  }
+  function host() {
+    me = ID(code); roster = [me]; paintShots(); status('waiting for friends…');
+    peer = new Peer(me);
+    peer.on('call', c => { c.answer(sendStream); attachCall(c); });
+    peer.on('connection', c => {
+      c.on('open', () => {
+        if (roster.length >= MAX_PEOPLE) { trySend(c, { t: 'full' }); setTimeout(() => { try { c.close(); } catch {} }, 500); return; }
+        conns.set(c.peer, c); roster = [...roster, c.peer];
+        send({ t: 'roster', ids: roster, opts }); rosterChanged();
+      });
+      c.on('data', m => {
+        if (conns.get(c.peer) !== c) return;
+        conns.forEach((o, id) => { if (id !== c.peer) trySend(o, m); });   // pass it on to everyone else
+        handle(m);
+      });
+      c.on('close', () => {
+        if (conns.get(c.peer) !== c) return;
+        conns.delete(c.peer); roster = roster.filter(id => id !== c.peer);
+        send({ t: 'roster', ids: roster, opts }); rosterChanged();
+      });
+    });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id') { try { peer.destroy(); } catch {} code = newCode(); showCode(); host(); }
+      else if (roster.length === 1) status('just you (room server unreachable)');
+    });
+  }
+  function join() {
+    status('finding booth ' + code + '…');
+    peer = new Peer();
+    peer.on('open', id => {
+      me = id; roster = [me]; paintShots();
+      hostConn = peer.connect(ID(code), { reliable: true });
+      hostConn.on('data', handle);
+      hostConn.on('close', () => { hostConn = null; roster = [me]; rosterChanged(); status('the booth closed.'); });
+    });
+    peer.on('call', c => { c.answer(sendStream); attachCall(c); });
+    peer.on('error', e => status(e.type === 'peer-unavailable' ? 'no booth with the code ' + code + '. check it with your friend.' : "couldn't connect. try again in a moment."));
+  }
+  function leave() {
+    try { peer && peer.destroy(); } catch {} peer = hostConn = null; conns.clear(); calls.clear(); streams.clear();
+    if (sendStream && cloned) sendStream.getTracks().forEach(t => t.stop());
+    if (stream) stream.getTracks().forEach(t => t.stop()); stream = sendStream = null; cloned = false;
+    for (const [, p] of panels) { p.video.srcObject = null; p.el.remove(); } panels.clear();
+    busy = false; frames = blank(); me = 'solo'; roster = [me]; $('#count').textContent = '';
+    sheetSig = ''; $('#stage').append(finder); finder.hidden = false;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+    $('#booth').hidden = $('#print').hidden = true; $('#home').hidden = false; $('#joinCode').value = '';
+  }
+
+  /* ---------- taking a photo ---------- */
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  function click() {
+    try {
+      const n = Math.floor(ac.sampleRate * .07), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+      const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; g.gain.value = .3; s.connect(g).connect(ac.destination); s.start();
+    } catch {}
+  }
+  function cover(x, v, dx, dy, dw, dh) {
+    const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return;
+    let sw = vw, sh = vw * dh / dw; if (sh > vh) { sh = vh; sw = vh * dw / dh; }
+    x.save(); x.translate(dx + dw, dy); x.scale(-1, 1);
+    x.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, dw, dh); x.restore();
+  }
+  function grab(i) {
+    const c = document.createElement('canvas'); c.width = FW; c.height = FH;
+    const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, FW, FH);
+    const solo = opts.format === 'turns' || roster.length === 1;
+    const ids = solo ? [turnOf(i)] : roster, { cols, rows } = solo ? { cols: 1, rows: 1 } : shape(roster.length);
+    const cw = (FW - (cols - 1) * SEAM) / cols, ch = (FH - (rows - 1) * SEAM) / rows;
+    ids.forEach((id, k) => {
+      const p = panels.get(keyOf(id));
+      if (p) cover(x, p.video, (k % cols) * (cw + SEAM), Math.floor(k / cols) * (ch + SEAM), cw, ch);
+    });
+    return { c, cols, rows, url: c.toDataURL('image/jpeg', .6) };
+  }
+  // one press = one countdown = one photo
+  async function run(i) {
+    if (busy || !stream || i < 0 || i >= frames.length || frames[i]) return;
+    busy = true; paintShots();
+    const count = $('#count'), flash = $('#flash');
+    for (let n = 3; n > 0; n--) { count.textContent = n; await wait(850); if (!busy || !stream) { count.textContent = ''; return; } }
+    count.textContent = '';
+    frames[i] = grab(i); click();
+    flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+    busy = false; paintShots();
+  }
+
+  /* ---------- the strip ---------- */
+  // light scatter: a blurred copy added back, the way instant film blooms
+  function haze(x, amount) {
+    const s = 10, w = Math.ceil(FW / s), h = Math.ceil(FH / s);
+    const small = document.createElement('canvas'); small.width = w; small.height = h;
+    const sx = small.getContext('2d'); sx.imageSmoothingEnabled = true;
+    sx.drawImage(x.canvas, 0, 0, w, h);
+    x.save();
+    x.globalCompositeOperation = 'lighter'; x.globalAlpha = amount;
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(small, 0, 0, FW, FH);
+    x.restore();
+  }
+  // run a CSS filter string over pixels with the same maths the browser uses,
+  // so a print can match the live view exactly
+  function cssLook(p, css, grain) {
+    const steps = [];
+    css.replace(/([a-z-]+)\(([-\d.]+)(deg)?\)/g, (_, fn, v) => {
+      const a = +v, s = 1 - a;
+      if (fn === 'sepia') steps.push([.393 + .607 * s, .769 - .769 * s, .189 - .189 * s, 0, .349 - .349 * s, .686 + .314 * s, .168 - .168 * s, 0, .272 - .272 * s, .534 - .534 * s, .131 + .869 * s, 0]);
+      else if (fn === 'grayscale') steps.push([.2126 + .7874 * s, .7152 - .7152 * s, .0722 - .0722 * s, 0, .2126 - .2126 * s, .7152 + .2848 * s, .0722 - .0722 * s, 0, .2126 - .2126 * s, .7152 - .7152 * s, .0722 + .9278 * s, 0]);
+      else if (fn === 'saturate') steps.push([.213 + .787 * a, .715 - .715 * a, .072 - .072 * a, 0, .213 - .213 * a, .715 + .285 * a, .072 - .072 * a, 0, .213 - .213 * a, .715 - .715 * a, .072 + .928 * a, 0]);
+      else if (fn === 'hue-rotate') {
+        const c = Math.cos(a * Math.PI / 180), n = Math.sin(a * Math.PI / 180);
+        steps.push([.213 + c * .787 - n * .213, .715 - c * .715 - n * .715, .072 - c * .072 + n * .928, 0,
+                    .213 - c * .213 + n * .143, .715 + c * .285 + n * .140, .072 - c * .072 - n * .283, 0,
+                    .213 - c * .213 - n * .787, .715 - c * .715 + n * .715, .072 + c * .928 + n * .072, 0]);
+      }
+      else if (fn === 'contrast') { const o = (.5 - .5 * a) * 255; steps.push([a, 0, 0, o, 0, a, 0, o, 0, 0, a, o]); }
+      else if (fn === 'brightness') steps.push([a, 0, 0, 0, 0, a, 0, 0, 0, 0, a, 0]);
+    });
+    const cl = v => (v < 0 ? 0 : v > 255 ? 255 : v);
+    for (let i = 0; i < p.length; i += 4) {
+      let r = p[i], g = p[i + 1], b = p[i + 2];
+      for (const m of steps) {
+        const R = cl(m[0] * r + m[1] * g + m[2] * b + m[3]), G = cl(m[4] * r + m[5] * g + m[6] * b + m[7]);
+        b = cl(m[8] * r + m[9] * g + m[10] * b + m[11]); r = R; g = G;
+      }
+      const n = (Math.random() - .5) * grain;
+      p[i] = r + n; p[i + 1] = g + n; p[i + 2] = b + n;
+    }
+  }
+  function develop(x, f) {
+    if (f !== 'colour') {
+      const d = x.getImageData(0, 0, FW, FH), p = d.data;
+      // some films print with exactly the filter the live view shows, plus a little grain
+      const same = f in EXACT;
+      if (same) cssLook(p, FILTERS[f].css, EXACT[f]);
+      for (let i = 0; !same && i < p.length; i += 4) {
+        let r, g, b, n = Math.random() - .5;
+        if (f === 'amber') {
+          // old chemical booth: deep blacks, hard contrast, highlights gone golden
+          r = (p[i] - 128) * 1.18 + 138 + n * 14;
+          g = (p[i + 1] - 128) * 1.12 + 122 + n * 14;
+          b = (p[i + 2] - 128) * .95 + 96 + n * 14;
+        } else if (f === 'vintage') {
+          // instant film: milky warm blacks, olive mids, creamy pink highlights
+          const B = p[i + 2], t = B / 255;
+          r = 20 + p[i] * .85 + n * 10;
+          g = 14 + p[i + 1] * .81 + n * 10;
+          b = 20 + B * .63 + 42 * t * t * t + n * 10;
+        } else {
+          let l = .299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2];
+          if (f === 'noir') l = (l - 128) * 1.6 + 120 + n * 26;
+          else if (f === 'faded') l = l * .78 + 44 + n * 16;
+          else l = (l - 128) * 1.15 + 128 + n * 18;
+          if (f === 'sepia') { r = l * 1.04 + 16; g = l * .9 + 8; b = l * .7; } else r = g = b = l;
+        }
+        p[i] = r; p[i + 1] = g; p[i + 2] = b;
+      }
+      x.putImageData(d, 0, 0);
+      const glow = { vintage: .15, amber: .06 }[f] || 0;
+      if (glow) haze(x, glow);
+    }
+    const v = x.createRadialGradient(FW / 2, FH / 2, FH * .45, FW / 2, FH / 2, FW * .72);
+    const edge = { colour: .12, vintage: .18, curtain: .1 }[f] ?? .3;
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,' + edge + ')');
+    x.fillStyle = v; x.fillRect(0, 0, FW, FH);
+  }
+  // the paper: one column down a strip, or two across on a card
+  function paper(n, cap) {
+    return opts.shape === 'card' && cardable(n)
+      ? { cols: 2, rows: n / 2, W: 1200, M: 60, fw: 525, fh: 540, gx: 30, gy: 24, head: cap ? 230 : 110, foot: 130 }
+      : { cols: 1, rows: n, W: W, M: M, fw: FW, fh: FH, gx: 0, gy: GAP, head: M, foot: FOOT };
+  }
+  // a single face fills its cell; a photo holding several people is kept whole
+  function place(x, src, dx0, dy0, dw, dh, crop) {
+    if (crop) {
+      let sw = FW, sh = FW * dh / dw;
+      if (sh > FH) { sh = FH; sw = FH * dw / dh; }
+      x.drawImage(src, (FW - sw) / 2, (FH - sh) / 2, sw, sh, dx0, dy0, dw, dh);
+    } else {
+      const s = Math.min(dw / FW, dh / FH);
+      x.drawImage(src, dx0 + (dw - FW * s) / 2, dy0 + (dh - FH * s) / 2, FW * s, FH * s);
+    }
+  }
+  const inkA = (hex, a) => {
+    const v = parseInt(hex.slice(1), 16);
+    return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`;
+  };
+  const mixHex = (a, b, t) => {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const f = s => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
+    return `rgb(${f(16)},${f(8)},${f(0)})`;
+  };
+  // diagonal airmail bars across a band of the paper
+  function airmail(x, W, y, h, c1 = '#B33A2B', c2 = '#2B5390') {
+    const w = h * 1.15;
+    x.save(); x.beginPath(); x.rect(0, y, W, h); x.clip();
+    for (let i = -2; i * w < W + h * 2; i++) {
+      const c = ((i % 4) + 4) % 4;
+      if (c === 1 || c === 3) continue;
+      x.fillStyle = c === 0 ? c1 : c2;
+      x.beginPath();
+      x.moveTo(i * w, y + h); x.lineTo(i * w + w, y + h);
+      x.lineTo(i * w + w + h, y); x.lineTo(i * w + h, y);
+      x.closePath(); x.fill();
+    }
+    x.restore();
+  }
+  // theme furniture that sits under the photos
+  function dressPaper(x, g, H, P) {
+    if (opts.theme === 'post') {
+      const h = Math.round(g.W * .014);
+      airmail(x, g.W, 0, h); airmail(x, g.W, H - h, h);
+      x.save(); x.translate(g.M * .42, H * .52); x.rotate(-Math.PI / 2);
+      x.fillStyle = inkA(P.ink, .38); x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = `${Math.round(g.W * .013)}px "Courier Prime", "Courier New", monospace`;
+      x.fillText('P A R   A V I O N', 0, 0); x.restore();
+    }
+    if (opts.theme === 'ticket') {
+      x.fillStyle = inkA(P.ink, .13);
+      const r = g.M * .34;
+      for (let k = 1; k < g.rows; k++) {
+        const cy = g.head + k * g.fh + (k - .5) * g.gy;
+        x.beginPath(); x.arc(0, cy, r, 0, 7); x.fill();
+        x.beginPath(); x.arc(g.W, cy, r, 0, 7); x.fill();
+      }
+      x.save(); x.strokeStyle = inkA(P.ink, .35); x.lineWidth = 2; x.setLineDash([11, 11]);
+      const ty = H - g.foot * .88;
+      x.beginPath(); x.moveTo(g.M * .5, ty); x.lineTo(g.W - g.M * .5, ty); x.stroke(); x.restore();
+    }
+  }
+  // the mat each photo sits on; returns how far the photo is inset
+  function dressFrame(x, px, py, pw, ph, P) {
+    const th = opts.theme;
+    if (th !== 'post' && th !== 'album' && th !== 'christmas') return 0;
+    const pad = Math.round(pw * .035);
+    if (th === 'album') { x.save(); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = pad; x.shadowOffsetY = pad * .35; }
+    x.fillStyle = mixHex(P.bg, '#ffffff', .88);
+    x.fillRect(px, py, pw, ph);
+    if (th === 'album') x.restore();
+    if (th !== 'album') {                      // punch the stamp's edges
+      x.fillStyle = P.bg;
+      const r = pad * .46, nx = Math.max(4, Math.round(pw / (pad * 1.5))), ny = Math.max(4, Math.round(ph / (pad * 1.5)));
+      for (let i = 0; i <= nx; i++) {
+        const cx = px + pw * i / nx;
+        x.beginPath(); x.arc(cx, py, r, 0, 7); x.fill();
+        x.beginPath(); x.arc(cx, py + ph, r, 0, 7); x.fill();
+      }
+      for (let i = 0; i <= ny; i++) {
+        const cy = py + ph * i / ny;
+        x.beginPath(); x.arc(px, cy, r, 0, 7); x.fill();
+        x.beginPath(); x.arc(px + pw, cy, r, 0, 7); x.fill();
+      }
+    }
+    return pad;
+  }
+  // little diagonal holders at each corner of a print
+  function corners(x, px, py, pw, ph, P) {
+    const s = Math.min(pw, ph) * .085;
+    x.fillStyle = inkA(P.ink, .42);
+    [[px, py, 1, 1], [px + pw, py, -1, 1], [px, py + ph, 1, -1], [px + pw, py + ph, -1, -1]].forEach(([cx, cy, sx, sy]) => {
+      x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + sx * s, cy); x.lineTo(cx, cy + sy * s); x.closePath(); x.fill();
+    });
+  }
+  function postmark(x, g, P) {
+    const cx = g.M + g.fw * .24, cy = g.head + g.fh * .18, R = g.fw * .115;
+    x.save();
+    x.strokeStyle = inkA(P.ink, .32); x.fillStyle = inkA(P.ink, .32);
+    x.lineWidth = Math.max(2, R * .055); x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.beginPath(); x.arc(cx, cy, R, 0, 7); x.stroke();
+    x.beginPath(); x.arc(cx, cy, R * .72, 0, 7); x.stroke();
+    x.font = `${Math.round(R * .3)}px "Courier Prime", "Courier New", monospace`;
+    x.fillText('POST', cx, cy - R * .2); x.fillText('BOOTH', cx, cy + R * .22);
+    x.restore();
+  }
+  function heart(x, cx, cy, s) {
+    x.beginPath(); x.moveTo(cx, cy + s * .38);
+    x.bezierCurveTo(cx - s * .7, cy - s * .12, cx - s * .32, cy - s * .62, cx, cy - s * .22);
+    x.bezierCurveTo(cx + s * .32, cy - s * .62, cx + s * .7, cy - s * .12, cx, cy + s * .38); x.fill();
+  }
+  function sparkle(x, cx, cy, s) {
+    x.beginPath();
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, r = k % 2 ? s * .28 : s; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    x.closePath(); x.fill();
+  }
+  function rail(x, text, cx, cy, size, color) {
+    x.save(); x.translate(cx, cy); x.rotate(-Math.PI / 2);
+    x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `${Math.round(size)}px "Courier Prime", "Courier New", monospace`;
+    x.fillText(text, 0, 0); x.restore();
+  }
+  // the furniture of the whole-look themes; drawn on the print and, identically, over the live sheet
+  function decor(x, g, H, P) {
+    const th = opts.theme, top = g.head, bottom = H - g.foot, rowY = k => g.head + k * (g.fh + g.gy);
+    const gapY = k => g.head + k * g.fh + (k - .5) * g.gy;
+    x.save();
+    if (th === 'romcom') {
+      x.strokeStyle = inkA(P.ink, .3); x.lineWidth = 2;
+      x.strokeRect(g.M * .34, g.M * .34, g.W - g.M * .68, H - g.M * .68);
+      x.fillStyle = '#C2473F';
+      for (let k = 1; k < g.rows; k++) heart(x, g.W / 2, gapY(k), Math.max(g.gy, g.gx) * .62);
+      heart(x, g.M * .5 + 4, bottom + g.foot * .5, g.M * .22); heart(x, g.W - g.M * .5 - 4, bottom + g.foot * .5, g.M * .22);
+    }
+    if (th === 'red') {
+      x.fillStyle = '#B3201F';
+      x.fillRect(0, top * .36, g.W, 3); x.fillRect(0, H - top * .36 - 3, g.W, 3);
+      const s = g.M * .52, sx = g.W - g.M - s, sy = bottom + g.foot * .5 - s / 2;
+      x.fillRect(sx, sy, s, s);
+      x.strokeStyle = P.bg; x.lineWidth = 2; x.strokeRect(sx + s * .2, sy + s * .2, s * .6, s * .6);
+      x.beginPath(); x.moveTo(sx + s * .5, sy + s * .2); x.lineTo(sx + s * .5, sy + s * .8); x.stroke();
+    }
+    if (th === 'whimsy') {
+      const cols = ['#E8A33D', '#D9698C', '#5B8FD9'];
+      for (let k = 0; k < g.rows; k++) {
+        x.fillStyle = cols[k % 3]; sparkle(x, g.M * .5, rowY(k) + g.fh * (k % 2 ? .72 : .22), g.M * .26);
+        x.fillStyle = cols[(k + 1) % 3]; sparkle(x, g.W - g.M * .5, rowY(k) + g.fh * (k % 2 ? .3 : .8), g.M * .2);
+      }
+      x.strokeStyle = cols[1]; x.lineWidth = 3; x.beginPath();
+      const wy = bottom + g.foot * .14, x0 = g.W * .32, x1 = g.W * .68;
+      for (let px = x0; px <= x1; px += 4) x.lineTo(px, wy + Math.sin((px - x0) / 14) * 6);
+      x.stroke();
+    }
+    if (th === 'sepia') {
+      x.strokeStyle = inkA(P.ink, .38); x.lineWidth = 2;
+      [.28, .42].forEach(k => x.strokeRect(g.M * k, g.M * k, g.W - g.M * 2 * k, H - g.M * 2 * k));
+      const oy = bottom + g.foot * .14, d = 9;
+      x.beginPath(); x.moveTo(g.W / 2 - 70, oy); x.lineTo(g.W / 2 - 16, oy); x.moveTo(g.W / 2 + 16, oy); x.lineTo(g.W / 2 + 70, oy); x.stroke();
+      x.fillStyle = inkA(P.ink, .5); x.beginPath();
+      x.moveTo(g.W / 2, oy - d); x.lineTo(g.W / 2 + d, oy); x.lineTo(g.W / 2, oy + d); x.lineTo(g.W / 2 - d, oy); x.closePath(); x.fill();
+    }
+    if (th === 'christmas') {
+      const h = Math.round(g.W * .014);
+      airmail(x, g.W, 0, h, '#B3261E', '#1F6B45'); airmail(x, g.W, H - h, h, '#B3261E', '#1F6B45');
+      rail(x, 'M E R R Y   C H R I S T M A S', g.M * .42, H * .5, g.W * .013, inkA(P.ink, .45));
+      x.fillStyle = '#C9A227';
+      for (let k = 0; k < g.rows; k++) sparkle(x, g.W - g.M * .46, rowY(k) + g.fh * (k % 2 ? .7 : .25), g.M * .17);
+    }
+    x.restore();
+  }
+  function fitItalic(x, text, max, size, min) {
+    const set = () => { x.font = `italic ${size}px "Courier Prime", "Courier New", monospace`; };
+    set(); while (x.measureText(text).width > max && size > min) { size -= 2; set(); }
+  }
+  async function buildStrip(list) {
+    try { await Promise.all(['italic 64px "Courier Prime"', '26px "Courier Prime"'].map(f => document.fonts.load(f))); } catch {}
+    const P = PAPERS[opts.paper], n = list.length, cap = opts.caption.trim(), g = paper(n, cap);
+    const H = g.head + g.rows * g.fh + (g.rows - 1) * g.gy + g.foot;
+    const c = document.createElement('canvas'); c.width = g.W; c.height = H; const x = c.getContext('2d');
+    x.fillStyle = P.bg; x.fillRect(0, 0, g.W, H);
+    dressPaper(x, g, H, P);
+    list.forEach((f, i) => {
+      const d = document.createElement('canvas'); d.width = FW; d.height = FH;
+      const dx = d.getContext('2d', { willReadFrequently: true }); dx.drawImage(f.c, 0, 0); develop(dx, opts.filter);
+      // paper shows through between people
+      dx.fillStyle = P.bg;
+      const cw = (FW - (f.cols - 1) * SEAM) / f.cols, ch = (FH - (f.rows - 1) * SEAM) / f.rows;
+      for (let k = 1; k < f.cols; k++) dx.fillRect(k * (cw + SEAM) - SEAM, 0, SEAM, FH);
+      for (let k = 1; k < f.rows; k++) dx.fillRect(0, k * (ch + SEAM) - SEAM, FW, SEAM);
+      let px = g.M + (i % g.cols) * (g.fw + g.gx), py = g.head + Math.floor(i / g.cols) * (g.fh + g.gy);
+      let pw = g.fw, ph = g.fh;
+      const pad = dressFrame(x, px, py, pw, ph, P);
+      px += pad; py += pad; pw -= 2 * pad; ph -= 2 * pad;
+      place(x, d, px, py, pw, ph, f.cols === 1 && f.rows === 1);
+      if (opts.theme === 'album') corners(x, px, py, pw, ph, P);
+    });
+    if (opts.theme === 'post') postmark(x, g, P);
+    if (THEMES[opts.theme].set) decor(x, g, H, P);
+    const now = new Date();
+    const date = String(now.getDate()).padStart(2, '0') + ' ' + ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][now.getMonth()] + ' ' + now.getFullYear();
+    x.fillStyle = P.ink; x.textBaseline = 'middle';
+    if (g.cols > 1) {
+      // card: the note reads as a title, small marks along the foot
+      if (cap) { x.textAlign = 'center'; fitItalic(x, cap, g.W - 2 * g.M, 64, 28); x.fillText(cap, g.W / 2, g.head / 2 + 10); }
+      const fy = H - g.foot / 2;
+      x.globalAlpha = .6; x.font = '22px "Courier Prime", "Courier New", monospace';
+      x.textAlign = 'center'; x.fillText(date.split('').join(' '), g.W / 2, fy);
+      if (opts.theme === 'ticket') { x.textAlign = 'left'; x.fillText('ADMIT ONE', g.M, fy); }
+      x.globalAlpha = 1;
+    } else {
+      const top = H - g.foot;
+      x.textAlign = 'center';
+      if (cap) { fitItalic(x, cap, g.W - 2 * g.M, 46, 24); x.fillText(cap, g.W / 2, top + 84); }
+      x.globalAlpha = .6; x.font = '26px "Courier Prime", "Courier New", monospace';
+      const dy = cap ? top + 152 : top + 112;
+      x.fillText(date.split('').join(' '), g.W / 2, dy);
+      if (opts.theme === 'ticket') { x.textAlign = 'left'; x.fillText('ADMIT ONE', g.M, dy); }
+      x.globalAlpha = 1;
+    }
+    return c;
+  }
+  async function doPrint() {
+    if (printing || busy || nextEmpty() >= 0 || !$('#print').hidden) return;
+    printing = true;
+    try {
+      stripUrl = (await buildStrip(frames)).toDataURL('image/jpeg', .92);
+      const chute = $('#chute'), img = $('#stripImg');
+      chute.className = 'chute'; $('#after').hidden = $('#tweak').hidden = true; $('#printMsg').textContent = 'printing…';
+      const g = paper(frames.length, opts.caption.trim());
+      const tall = (g.head + g.rows * g.fh + (g.rows - 1) * g.gy + g.foot) / g.W;
+      chute.style.setProperty('--sw', Math.round(Math.min(250, Math.max(150, 560 / tall))) + 'px');
+      chute.style.setProperty('--dur', (1.15 * g.rows).toFixed(2) + 's');
+      $('#booth').hidden = true; $('#print').hidden = false; window.scrollTo(0, 0);
+      img.onload = () => { void img.offsetWidth; chute.classList.add('printing'); };
+      img.src = stripUrl;
+    } finally { printing = false; }
+  }
+  $('#stripImg').addEventListener('animationend', e => {
+    const chute = $('#chute');
+    if (e.animationName === 'print') { chute.classList.remove('printing'); chute.classList.add('done'); }
+    if (e.animationName === 'drop') {
+      $('#stripImg').onload = null;          // later changes swap the picture, they don't reprint it
+      $('#printMsg').textContent = 'here you go.';
+      $('#after').hidden = $('#tweak').hidden = false;
+    }
+  });
+  // redraw the printed strip in place while the look is being changed
+  let pending = false;
+  async function refresh() {
+    if ($('#print').hidden || $('#tweak').hidden || !frames.length || !frames.every(Boolean)) return;
+    if (printing) { pending = true; return; }
+    printing = true;
+    try {
+      do {
+        pending = false;
+        stripUrl = (await buildStrip(frames)).toDataURL('image/jpeg', .92);
+        const img = $('#stripImg'); img.onload = null; img.src = stripUrl;
+      } while (pending);
+    } finally { printing = false; }
+  }
+  function backToBooth() {
+    $('#print').hidden = true; $('#booth').hidden = false; window.scrollTo(0, 0); paintOpts();
+  }
+
+  /* ---------- wiring ---------- */
+  $('#startBtn').onclick = () => enter('');
+  const tryJoin = () => {
+    const c = cleanCode($('#joinCode').value);
+    if (c.length < 4) { $('#homeMsg').textContent = 'A booth code is four letters.'; $('#joinCode').focus(); return; }
+    if (!window.Peer) { $('#homeMsg').textContent = 'Joining needs an internet connection.'; return; }
+    enter(c);
+  };
+  $('#joinBtn').onclick = tryJoin;
+  $('#joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') tryJoin(); });
+  $('#joinCode').addEventListener('input', e => { e.target.value = cleanCode(e.target.value); });
+  $('#leaveBtn').onclick = leave;
+  $('#copyBtn').onclick = async () => {
+    const web = location.protocol.startsWith('http'), text = web ? location.href.split('#')[0] + '#' + code : code;
+    try { await navigator.clipboard.writeText(text); status(web ? 'invite link copied' : 'code copied'); }
+    catch { status('booth code: ' + code); }
+  };
+  let capT;
+  document.querySelectorAll('.cap').forEach(el => el.addEventListener('input', e => {
+    opts.caption = e.target.value.slice(0, 36);
+    document.querySelectorAll('.cap').forEach(o => { if (o !== e.target) o.value = opts.caption; });
+    clearTimeout(capT); capT = setTimeout(() => { sendOpts(); refresh(); }, 400);
+  }));
+  $('#shutter').onclick = () => { const i = nextEmpty(); if (busy || i < 0) return; send({ t: 'go', i }); run(i); };
+  $('#printBtn').onclick = () => { send({ t: 'print' }); doPrint(); };
+  $('#saveBtn').onclick = () => {
+    const name = ['photobooth', code.toLowerCase(), opts.filter, opts.paper].join('-') + '.jpg';
+    const a = document.createElement('a'); a.href = stripUrl; a.download = name;
+    document.body.append(a); a.click(); a.remove();
+  };
+  $('#viewBtn').onclick = () => setView(view === 'strip' ? 'booth' : 'strip');
+  $('#backBtn').onclick = () => { send({ t: 'back' }); backToBooth(); };
+  $('#againBtn').onclick = () => { send({ t: 'again' }); resetShots(); };
+  window.addEventListener('pagehide', () => { try { peer && peer.destroy(); } catch {} });
+
+  const fromHash = cleanCode(location.hash.slice(1));
+  if (fromHash.length === 4) { $('#joinCode').value = fromHash; $('#homeMsg').textContent = "You're invited to booth " + fromHash + '. Press "join a friend".'; }
+})();
+</script>
+</body>
+</html>
