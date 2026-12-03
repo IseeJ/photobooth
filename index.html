@@ -10,9 +10,9 @@
   --bg: #EFEDE8; --ink: #1B1B1B; --muted: #8A8780; --line: #D6D3CC; --slot: #1B1B1B;
   --mono: "Courier Prime", "Courier New", Courier, monospace;
 }
-@media (prefers-color-scheme: dark) {
+/*@media (prefers-color-scheme: dark) {
   :root { --bg: #161616; --ink: #E9E6DF; --muted: #86837C; --line: #333; --slot: #000; color-scheme: dark; }
-}
+}*/
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 400 15px/1.55 var(--mono); min-height: 100vh; }
@@ -79,6 +79,8 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 .pick { background: none; border: 0; padding: 2px 0; cursor: pointer; border-bottom: 1px solid transparent; color: var(--muted); }
 .pick:hover { color: var(--ink); }
 .pick[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.pick[disabled] { opacity: .3; cursor: default; }
+.pick[disabled]:hover { color: var(--muted); }
 .row .field { flex: 1; padding: 2px; }
 .small { color: var(--muted); font-size: 13px; margin: -6px 0 0 5.6em; }
 
@@ -98,7 +100,8 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   75%  { transform: translateY(31px) rotate(-1.4deg); }
   100% { transform: translateY(34px) rotate(-2.2deg); box-shadow: 0 14px 30px rgba(0,0,0,.22); }
 }
-.after { display: flex; gap: 22px; justify-content: center; align-items: baseline; margin-top: 8px; }
+.after { display: flex; gap: 22px; justify-content: center; align-items: baseline; flex-wrap: wrap; margin-top: 8px; }
+.tweak { max-width: 420px; margin: 36px auto 0; text-align: left; }
 @media (prefers-reduced-motion: reduce) {
   .chute.printing img, .chute.done img { animation-duration: .01s; }
   .flash.on { animation: none; }
@@ -111,7 +114,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 
   <section id="home">
     <h1>Photobooth</h1>
-    <p class="sub">for friends in different places. up to four.</p>
     <div class="home-actions">
       <button class="btn" id="startBtn" type="button">Start a booth</button>
       <div class="join">
@@ -144,12 +146,12 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     <p class="hint" id="hint" role="status"></p>
 
     <div class="opts">
-      <div class="row"><span>photos</span><span class="row" id="counts"></span></div>
-      <div class="row"><span>format</span><span class="row" id="formats"></span></div>
+      <div class="row"><span>photos</span><span class="row" data-pick="count"></span></div>
+      <div class="row"><span>format</span><span class="row" data-pick="format"></span></div>
       <p class="small" id="formatNote"></p>
-      <div class="row"><span>film</span><span class="row" id="filters"></span></div>
-      <div class="row"><span>paper</span><span class="row" id="papers"></span></div>
-      <div class="row"><span><label for="caption">note</label></span><input class="field" id="caption" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
+      <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
+      <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
+      <div class="row"><span><label for="caption">note</label></span><input class="field cap" id="caption" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
     </div>
   </section>
 
@@ -162,7 +164,14 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     </div>
     <div class="after" id="after" hidden>
       <button class="btn" id="saveBtn" type="button">Save strip</button>
-      <button class="link" id="againBtn" type="button">take another</button>
+      <button class="link" id="backBtn" type="button">change photos</button>
+      <button class="link" id="againBtn" type="button">start over</button>
+    </div>
+    <div class="opts tweak" id="tweak" hidden>
+      <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
+      <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
+      <div class="row"><span><label for="caption2">note</label></span><input class="field cap" id="caption2" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
+      <p class="small">the strip changes as you do. save as many versions as you like.</p>
     </div>
   </section>
 
@@ -173,7 +182,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 (() => {
   const $ = s => document.querySelector(s);
   const FORMATS = {
-    together: { label: 'together',   note: 'everyone is in every photo, side by side.' },
+    together: { label: 'together',   note: 'everyone is in every photo, side by side. up to three people.' },
     turns:    { label: 'take turns', note: 'one person per photo: first person, then the second, and so on.' },
   };
   const FILTERS = {
@@ -189,14 +198,15 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     cream: { label: 'cream', bg: '#EBE1CC', ink: '#3A2F22' },
   };
   const COUNTS = { 2: { label: '2' }, 3: { label: '3' }, 4: { label: '4' }, 6: { label: '6' } };
-  const MAX_PEOPLE = 4, FW = 1040, FH = 780, W = 1200, M = 80, GAP = 36, FOOT = 230, SEAM = 6;
+  const GRID = { 6: { cols: 2, rows: 3 } };   // six photos print as a card, two across
+  const MAX_PEOPLE = 6, TOGETHER_MAX = 3, FW = 1040, FH = 780, W = 1200, M = 80, GAP = 36, FOOT = 230, SEAM = 6;
   const ID = code => 'faraway-booth-' + code.toLowerCase();
-  const shape = n => (n >= 4 ? { cols: 2, rows: 2 } : { cols: Math.max(1, n), rows: 1 });
+  const shape = n => (n >= 5 ? { cols: 3, rows: 2 } : n === 4 ? { cols: 2, rows: 2 } : { cols: Math.max(1, n), rows: 1 });
   const finder = $('#finder');
   const opts = { count: 4, format: 'together', filter: 'bw', paper: 'white', caption: '' };
   const blank = () => new Array(opts.count).fill(null);
 
-  let stream = null, peer = null, isHost = true, code = '', me = 'solo';
+  let stream = null, sendStream = null, cloned = false, peer = null, isHost = true, code = '', me = 'solo';
   let roster = ['solo'];              // everyone in the booth, in joining order; the same on every screen
   let hostConn = null;                // guest: the line to the host
   const conns = new Map();            // host: guest id -> data connection
@@ -215,7 +225,10 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     if (FORMATS[o.format]) opts.format = o.format;
     if (FILTERS[o.filter]) opts.filter = o.filter;
     if (PAPERS[o.paper]) opts.paper = o.paper;
-    if (typeof o.caption === 'string') { opts.caption = o.caption.slice(0, 36); if (document.activeElement !== $('#caption')) $('#caption').value = opts.caption; }
+    if (typeof o.caption === 'string') {
+      opts.caption = o.caption.slice(0, 36);
+      document.querySelectorAll('.cap').forEach(el => { if (document.activeElement !== el) el.value = opts.caption; });
+    }
     paintOpts();
   }
   function handle(m) {
@@ -226,7 +239,8 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     if (m.t === 'clear' && !busy && inBooth && Number.isInteger(m.i) && m.i >= 0 && m.i < frames.length) { frames[m.i] = null; paintShots(); }
     if (m.t === 'print') doPrint();
     if (m.t === 'again' && !inBooth) resetShots();
-    if (m.t === 'full') status('that booth is full (four people).');
+    if (m.t === 'back' && !inBooth) backToBooth();
+    if (m.t === 'full') status('that booth is full (' + MAX_PEOPLE + ' people).');
     if (m.t === 'roster' && !isHost && Array.isArray(m.ids) && m.ids.length <= MAX_PEOPLE && m.ids.every(x => typeof x === 'string') && m.ids.includes(me)) {
       roster = m.ids; applyOpts(m.opts); rosterChanged();
     }
@@ -234,23 +248,28 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 
   /* ---------- options ---------- */
   function paintOpts() {
-    const mk = (host, map, key, num) => {
+    const locked = roster.length > TOGETHER_MAX;   // four or more: one person per photo
+    if (locked) opts.format = 'turns';
+    const mk = (map, key, num) => document.querySelectorAll('[data-pick="' + key + '"]').forEach(host => {
       host.textContent = '';
       for (const k in map) {
         const val = num ? +k : k;
         const b = document.createElement('button'); b.type = 'button'; b.className = 'pick'; b.textContent = map[k].label;
         b.setAttribute('aria-pressed', String(opts[key] === val));
+        b.disabled = locked && key === 'format' && val === 'together';
         b.onclick = () => { if (busy) return; opts[key] = val; paintOpts(); sendOpts(); };
         host.append(b);
       }
-    };
-    mk($('#counts'), COUNTS, 'count', true); mk($('#formats'), FORMATS, 'format');
-    mk($('#filters'), FILTERS, 'filter'); mk($('#papers'), PAPERS, 'paper');
-    $('#formatNote').textContent = FORMATS[opts.format].note;
+    });
+    mk(COUNTS, 'count', true); mk(FORMATS, 'format'); mk(FILTERS, 'filter'); mk(PAPERS, 'paper');
+    $('#formatNote').textContent = locked
+      ? 'more than ' + TOGETHER_MAX + ' people, so every photo is one person, in turn.'
+      : FORMATS[opts.format].note;
     // changing the number keeps the photos already taken
     if (frames.length > opts.count) frames.length = opts.count;
     while (frames.length < opts.count) frames.push(null);
     paintShots();
+    refresh();
   }
 
   /* ---------- the viewfinder ---------- */
@@ -281,6 +300,16 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       p.tag.textContent = n === 1 ? '' : (idx + 1) + (id === me ? ' · you' : '');
     });
     finder.style.setProperty('--cols', turns ? 1 : shape(n).cols);
+    updateSending();
+  }
+  // in a big group taking turns, only the person on deck sends video
+  function updateSending() {
+    if (!cloned || !sendStream) return;
+    const t = sendStream.getVideoTracks()[0]; if (!t) return;
+    const next = nextEmpty();
+    const quiet = opts.format === 'turns' && roster.length > TOGETHER_MAX && next >= 0;
+    const on = !quiet || turnOf(next) === me;
+    if (t.enabled !== on) t.enabled = on;
   }
 
   /* ---------- the four photos ---------- */
@@ -310,7 +339,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   }
   function resetShots() {
     frames = blank(); busy = false; $('#count').textContent = '';
-    $('#print').hidden = true; $('#booth').hidden = false; paintShots();
+    $('#print').hidden = true; $('#booth').hidden = false; paintOpts();
   }
 
   /* ---------- camera and room ---------- */
@@ -326,6 +355,9 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }); }
     catch { msg.textContent = 'The camera is blocked. Allow camera access for this page and try again.'; return; }
     msg.textContent = '';
+    // friends receive a copy of the camera, so it can be switched off without blanking your own view
+    try { sendStream = new MediaStream([stream.getVideoTracks()[0].clone()]); cloned = true; }
+    catch { sendStream = stream; cloned = false; }
     isHost = !joinCode; code = joinCode || newCode(); me = 'solo'; roster = [me];
     frames = blank(); busy = false;
     $('#home').hidden = true; $('#print').hidden = true; $('#booth').hidden = false;
@@ -344,14 +376,14 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     for (const id of [...calls.keys()]) if (!roster.includes(id)) { try { calls.get(id).close(); } catch {} calls.delete(id); streams.delete(id); }
     // whoever joined later calls everyone who was already there
     const mine = roster.indexOf(me);
-    roster.forEach((id, idx) => { if (idx < mine && !calls.has(id)) attachCall(peer.call(id, stream)); });
+    roster.forEach((id, idx) => { if (idx < mine && !calls.has(id)) attachCall(peer.call(id, sendStream)); });
     status(roster.length > 1 ? roster.length + ' in the booth' : isHost ? 'waiting for friends…' : 'just you');
-    if ($('#print').hidden) resetShots(); else paintFinder();
+    if ($('#print').hidden) resetShots(); else paintOpts();
   }
   function host() {
     me = ID(code); roster = [me]; paintShots(); status('waiting for friends…');
     peer = new Peer(me);
-    peer.on('call', c => { c.answer(stream); attachCall(c); });
+    peer.on('call', c => { c.answer(sendStream); attachCall(c); });
     peer.on('connection', c => {
       c.on('open', () => {
         if (roster.length >= MAX_PEOPLE) { trySend(c, { t: 'full' }); setTimeout(() => { try { c.close(); } catch {} }, 500); return; }
@@ -383,12 +415,13 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       hostConn.on('data', handle);
       hostConn.on('close', () => { hostConn = null; roster = [me]; rosterChanged(); status('the booth closed.'); });
     });
-    peer.on('call', c => { c.answer(stream); attachCall(c); });
+    peer.on('call', c => { c.answer(sendStream); attachCall(c); });
     peer.on('error', e => status(e.type === 'peer-unavailable' ? 'no booth with the code ' + code + '. check it with your friend.' : "couldn't connect. try again in a moment."));
   }
   function leave() {
     try { peer && peer.destroy(); } catch {} peer = hostConn = null; conns.clear(); calls.clear(); streams.clear();
-    if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+    if (sendStream && cloned) sendStream.getTracks().forEach(t => t.stop());
+    if (stream) stream.getTracks().forEach(t => t.stop()); stream = sendStream = null; cloned = false;
     for (const [, p] of panels) { p.video.srcObject = null; p.el.remove(); } panels.clear();
     busy = false; frames = blank(); me = 'solo'; roster = [me]; $('#count').textContent = '';
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
@@ -452,32 +485,65 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,' + (f === 'colour' ? .12 : .3) + ')');
     x.fillStyle = v; x.fillRect(0, 0, FW, FH);
   }
+  // the paper: a long strip, or a card for the counts listed in GRID
+  function paper(n, cap) {
+    const g = GRID[n];
+    return g
+      ? { cols: g.cols, rows: g.rows, W: 1200, M: 60, fw: 525, fh: 540, gx: 30, gy: 24, head: cap ? 230 : 110, foot: 130 }
+      : { cols: 1, rows: n, W: W, M: M, fw: FW, fh: FH, gx: 0, gy: GAP, head: M, foot: FOOT };
+  }
+  // a single face fills its cell; a photo holding several people is kept whole
+  function place(x, src, dx0, dy0, dw, dh, crop) {
+    if (crop) {
+      let sw = FW, sh = FW * dh / dw;
+      if (sh > FH) { sh = FH; sw = FH * dw / dh; }
+      x.drawImage(src, (FW - sw) / 2, (FH - sh) / 2, sw, sh, dx0, dy0, dw, dh);
+    } else {
+      const s = Math.min(dw / FW, dh / FH);
+      x.drawImage(src, dx0 + (dw - FW * s) / 2, dy0 + (dh - FH * s) / 2, FW * s, FH * s);
+    }
+  }
+  function fitItalic(x, text, max, size, min) {
+    const set = () => { x.font = `italic ${size}px "Courier Prime", "Courier New", monospace`; };
+    set(); while (x.measureText(text).width > max && size > min) { size -= 2; set(); }
+  }
   async function buildStrip(list) {
-    try { await Promise.all(['italic 46px "Courier Prime"', '26px "Courier Prime"'].map(f => document.fonts.load(f))); } catch {}
-    const P = PAPERS[opts.paper], n = list.length, H = M + n * FH + (n - 1) * GAP + FOOT;
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-    x.fillStyle = P.bg; x.fillRect(0, 0, W, H);
+    try { await Promise.all(['italic 64px "Courier Prime"', '26px "Courier Prime"'].map(f => document.fonts.load(f))); } catch {}
+    const P = PAPERS[opts.paper], n = list.length, cap = opts.caption.trim(), g = paper(n, cap);
+    const H = g.head + g.rows * g.fh + (g.rows - 1) * g.gy + g.foot;
+    const c = document.createElement('canvas'); c.width = g.W; c.height = H; const x = c.getContext('2d');
+    x.fillStyle = P.bg; x.fillRect(0, 0, g.W, H);
     list.forEach((f, i) => {
-      const y = M + i * (FH + GAP);
       const d = document.createElement('canvas'); d.width = FW; d.height = FH;
       const dx = d.getContext('2d', { willReadFrequently: true }); dx.drawImage(f.c, 0, 0); develop(dx, opts.filter);
-      x.drawImage(d, M, y);
       // paper shows through between people
-      x.fillStyle = P.bg;
+      dx.fillStyle = P.bg;
       const cw = (FW - (f.cols - 1) * SEAM) / f.cols, ch = (FH - (f.rows - 1) * SEAM) / f.rows;
-      for (let k = 1; k < f.cols; k++) x.fillRect(M + k * (cw + SEAM) - SEAM, y, SEAM, FH);
-      for (let k = 1; k < f.rows; k++) x.fillRect(M, y + k * (ch + SEAM) - SEAM, FW, SEAM);
+      for (let k = 1; k < f.cols; k++) dx.fillRect(k * (cw + SEAM) - SEAM, 0, SEAM, FH);
+      for (let k = 1; k < f.rows; k++) dx.fillRect(0, k * (ch + SEAM) - SEAM, FW, SEAM);
+      place(x, d, g.M + (i % g.cols) * (g.fw + g.gx), g.head + Math.floor(i / g.cols) * (g.fh + g.gy),
+            g.fw, g.fh, f.cols === 1 && f.rows === 1);
     });
-    const now = new Date(), top = H - FOOT, cap = opts.caption.trim();
+    const now = new Date();
     const date = String(now.getDate()).padStart(2, '0') + ' ' + ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][now.getMonth()] + ' ' + now.getFullYear();
-    x.fillStyle = P.ink; x.textAlign = 'center'; x.textBaseline = 'middle';
-    if (cap) {
-      let s = 46; x.font = `italic ${s}px "Courier Prime", "Courier New", monospace`;
-      while (x.measureText(cap).width > W - 2 * M && s > 24) { s -= 2; x.font = `italic ${s}px "Courier Prime", "Courier New", monospace`; }
-      x.fillText(cap, W / 2, top + 84);
+    x.fillStyle = P.ink; x.textBaseline = 'middle';
+    if (g.cols > 1) {
+      // card: the note reads as a title, small marks along the foot
+      if (cap) { x.textAlign = 'center'; fitItalic(x, cap, g.W - 2 * g.M, 64, 28); x.fillText(cap, g.W / 2, g.head / 2 + 10); }
+      const fy = H - g.foot / 2;
+      x.globalAlpha = .55; x.font = '22px "Courier Prime", "Courier New", monospace';
+      // x.textAlign = 'left';   x.fillText('photobooth', g.M, fy);
+      // x.textAlign = 'center'; x.fillText(n + ' exposures', g.W / 2, fy);
+      x.textAlign = 'center';  x.fillText(date, g.W - g.M, fy);
+      x.globalAlpha = 1;
+    } else {
+      const top = H - g.foot;
+      x.textAlign = 'center';
+      if (cap) { fitItalic(x, cap, g.W - 2 * g.M, 46, 24); x.fillText(cap, g.W / 2, top + 84); }
+      x.globalAlpha = .6; x.font = '26px "Courier Prime", "Courier New", monospace';
+      x.fillText(date.split('').join(' '), g.W / 2, cap ? top + 152 : top + 112);
+      x.globalAlpha = 1;
     }
-    x.globalAlpha = .6; x.font = '26px "Courier Prime", "Courier New", monospace';
-    x.fillText(date.split('').join(' '), W / 2, cap ? top + 152 : top + 112);
     return c;
   }
   async function doPrint() {
@@ -486,9 +552,10 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     try {
       stripUrl = (await buildStrip(frames)).toDataURL('image/jpeg', .92);
       const chute = $('#chute'), img = $('#stripImg'), n = frames.length;
-      chute.className = 'chute'; $('#after').hidden = true; $('#printMsg').textContent = 'printing…';
-      chute.style.setProperty('--sw', (n <= 2 ? 220 : n <= 4 ? 200 : 150) + 'px');
-      chute.style.setProperty('--dur', (1.15 * n).toFixed(2) + 's');
+      chute.className = 'chute'; $('#after').hidden = $('#tweak').hidden = true; $('#printMsg').textContent = 'printing…';
+      const rows = GRID[n] ? GRID[n].rows : n;
+      chute.style.setProperty('--sw', (GRID[n] ? 250 : n <= 2 ? 220 : 200) + 'px');
+      chute.style.setProperty('--dur', (1.15 * rows).toFixed(2) + 's');
       $('#booth').hidden = true; $('#print').hidden = false; window.scrollTo(0, 0);
       img.onload = () => { void img.offsetWidth; chute.classList.add('printing'); };
       img.src = stripUrl;
@@ -497,10 +564,31 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   $('#stripImg').addEventListener('animationend', e => {
     const chute = $('#chute');
     if (e.animationName === 'print') { chute.classList.remove('printing'); chute.classList.add('done'); }
-    if (e.animationName === 'drop') { $('#printMsg').textContent = 'here you go.'; $('#after').hidden = false; }
+    if (e.animationName === 'drop') {
+      $('#stripImg').onload = null;          
+      $('#printMsg').textContent = 'here you go.';
+      $('#after').hidden = $('#tweak').hidden = false;
+    }
   });
+ 
+  let pending = false;
+  async function refresh() {
+    if ($('#print').hidden || $('#tweak').hidden || !frames.length || !frames.every(Boolean)) return;
+    if (printing) { pending = true; return; }
+    printing = true;
+    try {
+      do {
+        pending = false;
+        stripUrl = (await buildStrip(frames)).toDataURL('image/jpeg', .92);
+        const img = $('#stripImg'); img.onload = null; img.src = stripUrl;
+      } while (pending);
+    } finally { printing = false; }
+  }
+  function backToBooth() {
+    $('#print').hidden = true; $('#booth').hidden = false; window.scrollTo(0, 0); paintOpts();
+  }
 
-  /* ---------- wiring ---------- */
+
   $('#startBtn').onclick = () => enter('');
   const tryJoin = () => {
     const c = cleanCode($('#joinCode').value);
@@ -518,13 +606,19 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     catch { status('booth code: ' + code); }
   };
   let capT;
-  $('#caption').addEventListener('input', e => { opts.caption = e.target.value.slice(0, 36); clearTimeout(capT); capT = setTimeout(sendOpts, 400); });
+  document.querySelectorAll('.cap').forEach(el => el.addEventListener('input', e => {
+    opts.caption = e.target.value.slice(0, 36);
+    document.querySelectorAll('.cap').forEach(o => { if (o !== e.target) o.value = opts.caption; });
+    clearTimeout(capT); capT = setTimeout(() => { sendOpts(); refresh(); }, 400);
+  }));
   $('#shutter').onclick = () => { const i = nextEmpty(); if (busy || i < 0) return; send({ t: 'go', i }); run(i); };
   $('#printBtn').onclick = () => { send({ t: 'print' }); doPrint(); };
   $('#saveBtn').onclick = () => {
-    const a = document.createElement('a'); a.href = stripUrl; a.download = 'photobooth-' + code.toLowerCase() + '.jpg';
+    const name = ['photobooth', code.toLowerCase(), opts.filter, opts.paper].join('-') + '.jpg';
+    const a = document.createElement('a'); a.href = stripUrl; a.download = name;
     document.body.append(a); a.click(); a.remove();
   };
+  $('#backBtn').onclick = () => { send({ t: 'back' }); backToBooth(); };
   $('#againBtn').onclick = () => { send({ t: 'again' }); resetShots(); };
   window.addEventListener('pagehide', () => { try { peer && peer.destroy(); } catch {} });
 
