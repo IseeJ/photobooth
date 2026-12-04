@@ -87,7 +87,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   font-size: clamp(9px, 3.6cqw, 15px); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* themes: paper furniture around the photos */
-.th-post .cell, .th-album .cell, .th-christmas .cell { padding: var(--mat, 0); background: #fff; }
+.th-post .cell, .th-album .cell { padding: var(--mat, 0); background: #fff; }
 .decor { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .th-album .cell { box-shadow: 0 .5cqw 1.4cqw rgba(0, 0, 0, .25); }
 .band { position: absolute; left: 0; right: 0; height: 1.5cqw; pointer-events: none;
@@ -124,6 +124,8 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 .pick[disabled]:hover { color: var(--muted); }
 .row .field { flex: 1; padding: 2px; }
 .small { color: var(--muted); font-size: 13px; margin: -6px 0 0 5.6em; }
+.small.frames { margin-left: 0; }
+.small.frames .link { font-size: 13px; }
 
 /* print */
 #print { text-align: center; }
@@ -202,6 +204,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
       <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
       <div class="row"><span>theme</span><span class="row" data-pick="theme"></span></div>
+      <p class="small frames" hidden><button class="link tmpl" type="button">download the template</button> · <label class="link up">upload your PNG<input type="file" accept="image/png,image/*" hidden></label><span class="has"> · <button class="link clr" type="button">remove it</button></span></p>
       <div class="row"><span><label for="caption">note</label></span><input class="field cap" id="caption" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
     </div>
   </section>
@@ -222,6 +225,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
       <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
       <div class="row"><span>theme</span><span class="row" data-pick="theme"></span></div>
+      <p class="small frames" hidden><button class="link tmpl" type="button">download the template</button> · <label class="link up">upload your PNG<input type="file" accept="image/png,image/*" hidden></label><span class="has"> · <button class="link clr" type="button">remove it</button></span></p>
       <div class="row"><span>behind</span><span class="row" data-pick="back"></span></div>
       <div class="row"><span><label for="caption2">note</label></span><input class="field cap" id="caption2" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
       <p class="small">the strip changes as you do. save as many versions as you like.</p>
@@ -271,10 +275,11 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     red:       { label: 'red',       set: { filter: 'romcom',  paper: 'black' } },   // red rules and a seal
     whimsy:    { label: 'whimsy',    set: { filter: 'colour',  paper: 'white' } },   // sparkles and a wavy line
     sepia:     { label: 'sepia',     set: { filter: 'sepia',   paper: 'cream' } },   // double rule, small ornament
-    christmas: { label: 'christmas', set: { filter: 'curtain', paper: 'white' } },   // candy bands, stamps, stars
     starfruit: { label: 'starfruit', set: { filter: 'colour',  paper: 'cream' } },   // the cat, as stickers
     tofu:      { label: 'tofu',      set: { filter: 'tofu',    paper: 'white' } },   // His Royal Fluffiness, in gold
+    yours:     { label: 'yours',     set: { filter: 'colour',  paper: 'white' } },   // a frame you drew yourself, over the sheet
   };
+  const MINE = 'yours';   // the theme that wears a frame you drew yourself
   const EXACT = { curtain: 8, romcom: 0, tofu: 13, golden: 13 };   // films whose print repeats the live filter exactly (value: grain)
   // a plain coloured surface, with paper grain, for the strip to lie on in the saved picture
   const BACKS = {
@@ -391,6 +396,11 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     // changing the number keeps the photos already taken
     if (frames.length > opts.count) frames.length = opts.count;
     while (frames.length < opts.count) frames.push(null);
+    const has = !!frameFor(paper(opts.count, opts.caption.trim()));
+    document.querySelectorAll('.frames').forEach(el => {
+      el.hidden = opts.theme !== 'yours';
+      el.querySelector('.has').hidden = !has;
+    });
     paintShots();
     refresh();
   }
@@ -478,7 +488,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
         sheet.append(cell);
       });
       sheet.append(Object.assign(document.createElement('div'), { className: 'foot' }));
-      const add = cls => sheet.append(Object.assign(document.createElement('span'), { className: cls }));
       if (opts.theme === 'ticket') {
         for (let k = 1; k < g.rows; k++) {
           const top = (g.head + k * g.fh + (k - .5) * g.gy) / H * 100 + '%';
@@ -815,14 +824,15 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     x.fillStyle = v; x.fillRect(0, 0, FW, FH);
   }
   // the paper: one column down a strip, or two across on a card
-  const STAMP = t => t === 'post' || t === 'christmas';
+  const STAMP = t => t === 'post';
   function paper(n, cap) {
     const g = opts.shape === 'card' && cardable(n)
-      ? { cols: 2, rows: n / 2, W: 1200, M: 60, fw: 525, fh: 540, gx: 30, gy: 24, head: cap ? 230 : 110, foot: 130 }
+      // a drawn frame is made for one size of sheet, so those themes keep the head fixed
+      ? { cols: 2, rows: n / 2, W: 1200, M: 60, fw: 525, fh: 540, gx: 30, gy: 24, head: cap || opts.theme === MINE ? 230 : 110, foot: 130 }
       : { cols: 1, rows: n, W: W, M: M, fw: FW, fh: FH, gx: 0, gy: GAP, head: M, foot: FOOT };
     return g;
   }
-  const PAD = { album: .035, post: .035, christmas: .035 };   // how far a theme insets the photo in its frame
+  const PAD = { album: .035, post: .035 };   // how far a theme insets the photo in its frame
   const framePad = g => Math.round(g.fw * (PAD[opts.theme] || 0));
   const holeR = g => Math.round(g.fw * .035) * .46;
   // the scalloped edge of every stamp, punched right through to the paper
@@ -897,7 +907,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   // the mat each photo sits on; returns how far the photo is inset
   function dressFrame(x, px, py, pw, ph, P) {
     const th = opts.theme;
-    if (th !== 'post' && th !== 'album' && th !== 'christmas') return 0;
+    if (th !== 'post' && th !== 'album') return 0;
     const pad = Math.round(pw * PAD[th]);
     if (th === 'album') { x.save(); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = pad; x.shadowOffsetY = pad * .35; }
     x.fillStyle = mixHex(P.bg, '#ffffff', .88);
@@ -933,6 +943,55 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     x.beginPath();
     for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, r = k % 2 ? s * .28 : s; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
     x.closePath(); x.fill();
+  }
+  /* ---------- a frame of your own ---------- */
+  // one uploaded frame per layout, so 2, 3, 4 and 6 can each have their own
+  const FRAMES = {}, frameKey = g => g.cols + 'x' + (g.cols * g.rows);
+  const KEYS = ['1x2', '1x3', '1x4', '1x6', '2x4', '2x6'];
+  const frameFor = g => { const im = FRAMES[frameKey(g)]; return im && im.complete && im.naturalWidth ? im : null; };
+  // the template's guides are pure magenta, and magenta is wiped on the way in
+  function wipeGuides(p) { for (let i = 0; i < p.length; i += 4) if (p[i] > 185 && p[i + 2] > 185 && p[i + 1] < 95) p[i + 3] = 0; }
+  function keepFrame(key, url) {
+    const im = new Image();
+    im.onload = () => { sheetSig = ''; if (!$('#booth').hidden) paintShots(); refresh(); };
+    im.src = url; FRAMES[key] = im;
+  }
+  async function loadFrame(file, key) {
+    const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+    const raw = new Image(); raw.src = url; await raw.decode();
+    const c = document.createElement('canvas'); c.width = raw.naturalWidth; c.height = raw.naturalHeight;
+    const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(raw, 0, 0);
+    try { const d = cx.getImageData(0, 0, c.width, c.height); wipeGuides(d.data); cx.putImageData(d, 0, 0); } catch {}
+    const clean = c.toDataURL('image/png');
+    keepFrame(key, clean);
+    try { if (clean.length < 2.5e6) localStorage.setItem('booth-frame-' + key, clean); } catch {}
+  }
+  function dropFrame(key) {
+    delete FRAMES[key];
+    try { localStorage.removeItem('booth-frame-' + key); } catch {}
+    sheetSig = ''; if (!$('#booth').hidden) paintShots(); refresh();
+  }
+  // a blank sheet with the photo windows marked, to draw over
+  function template(g, H) {
+    const c = document.createElement('canvas'); c.width = g.W; c.height = H;
+    const x = c.getContext('2d'), G = 'rgba(255,0,255,.6)', n = g.cols * g.rows;
+    x.strokeStyle = G; x.fillStyle = G; x.lineWidth = 3; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.setLineDash([16, 12]); x.strokeRect(1.5, 1.5, g.W - 3, H - 3);
+    for (let i = 0; i < n; i++) {
+      const px = g.M + (i % g.cols) * (g.fw + g.gx), py = g.head + Math.floor(i / g.cols) * (g.fh + g.gy);
+      x.strokeRect(px, py, g.fw, g.fh);
+      x.setLineDash([]);
+      x.font = `${Math.round(g.fw * .055)}px "Courier Prime", "Courier New", monospace`;
+      x.fillText('photo ' + (i + 1), px + g.fw / 2, py + g.fh / 2);
+      x.setLineDash([16, 12]);
+    }
+    x.setLineDash([]);
+    const t = Math.round(g.W * .019), ty = H - g.foot * .42;
+    x.font = `${t}px "Courier Prime", "Courier New", monospace`;
+    x.fillText('draw anywhere on this sheet · keep it ' + g.W + ' x ' + H, g.W / 2, ty);
+    x.fillText('save as a PNG with a transparent background', g.W / 2, ty + t * 1.5);
+    x.fillText('the magenta guides are wiped when you upload it', g.W / 2, ty + t * 3);
+    return c.toDataURL('image/png');
   }
   function rail(x, text, cx, cy, size, color) {
     x.save(); x.translate(cx, cy); x.rotate(-Math.PI / 2);
@@ -977,14 +1036,20 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       x.lineTo(ccx + cw / 2, ccy + ch / 2); x.closePath(); x.fill();
       [[-cw / 2, -ch * .25], [0, -ch / 2], [cw / 2, -ch * .25]].forEach(([dx, dy]) => { x.beginPath(); x.arc(ccx + dx, ccy + dy - 3, cw * .07, 0, 7); x.fill(); });
       // the portraits zigzag down the paper, each pinned over a corner: left, right, left, right, left
+      // on a two-across sheet the inner corners of two photos meet, so that layout has a plan of its own
       const PLAN = {
-        2: [[0, 'walk', 'tl'], [0, 'lounge', 'br'], [1, 'chin', 'bl'], [1, 'jump', 'br']],
-        3: [[0, 'walk', 'tl'], [0, 'lounge', 'br'], [1, 'stare', 'bl'], [2, 'jump', 'tr'], [2, 'chin', 'bl']],
-        4: [[0, 'walk', 'tl'], [0, 'lounge', 'br'], [1, 'stare', 'bl'], [3, 'jump', 'tr'], [3, 'chin', 'bl']],
-        6: [[0, 'walk', 'tl'], [1, 'lounge', 'br'], [2, 'stare', 'bl'], [5, 'jump', 'tr'], [4, 'chin', 'bl']],
+        '1x2': [[0, 'walk', 'tl'], [0, 'lounge', 'br'], [1, 'chin', 'bl'], [1, 'jump', 'br']],
+        '1x3': [[0, 'walk', 'tl'], [0, 'lounge', 'br'], [1, 'stare', 'bl'], [2, 'jump', 'tr'], [2, 'chin', 'bl']],
+        '1x4': [[0, 'walk', 'tl'], [0, 'lounge', 'br'], [1, 'stare', 'bl'], [3, 'jump', 'tr'], [3, 'chin', 'bl']],
+        '1x6': [[0, 'walk', 'tl'], [1, 'lounge', 'br'], [2, 'stare', 'bl'], [5, 'jump', 'tr'], [4, 'chin', 'bl']],
+        // two across: the four outside corners, so nothing meets on the seam
+        '2x4': [[0, 'walk', 'tl'], [1, 'lounge', 'tr'], [2, 'stare', 'bl'], [3, 'jump', 'br']],
+        '2x6': [[0, 'walk', 'tl'], [1, 'lounge', 'tr'], [4, 'stare', 'bl'], [5, 'jump', 'br']],
       };
-      (PLAN[n] || PLAN[4]).forEach(([i, name, at]) =>
+      (PLAN[g.cols + 'x' + n] || PLAN['1x4']).forEach(([i, name, at]) =>
         pin('t_' + name, i, at, s * (name === 'walk' ? .74 : name === 'jump' ? .95 : .86), (at[1] === 'l' ? -6 : 6) * (at[0] === 't' ? 1 : .8)));
+      // and on a two-across sheet the fifth one sits dead centre, on the seam between the rows
+      if (g.cols > 1) stick('t_chin', g.W / 2, gapY(Math.max(1, Math.round(g.rows / 2))), s * .86, -5);
     }
     if (STAMP(th)) punch(x, g, P);
     if (th === 'post') {
@@ -1050,13 +1115,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       stick('walk', g.M + g.foot * .62, bottom + g.foot * .52, g.foot * .52, 0);
       stick('sit', g.W - g.M - g.foot * .3, bottom + g.foot * .5, g.foot * .68, 4);
     }
-    if (th === 'christmas') {
-      const h = Math.round(g.W * .014);
-      airmail(x, g.W, 0, h, '#B3261E', '#1F6B45'); airmail(x, g.W, H - h, h, '#B3261E', '#1F6B45');
-      rail(x, 'M E R R Y   C H R I S T M A S', g.M * .42, H * .5, g.W * .013, inkA(P.ink, .45));
-      x.fillStyle = '#C9A227';
-      for (let k = 0; k < g.rows; k++) sparkle(x, g.W - g.M * .46, rowY(k) + g.fh * (k % 2 ? .7 : .25), g.M * .17);
-    }
+    if (th === MINE) { const im = frameFor(g); if (im) x.drawImage(im, 0, 0, g.W, H); }
     x.restore();
   }
   function fitItalic(x, text, max, size, min) {
@@ -1212,6 +1271,25 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     const a = document.createElement('a'); a.href = stripUrl; a.download = name;
     document.body.append(a); a.click(); a.remove();
   };
+  // the drawn-frame row: get the template, put your own PNG on, take it off again
+  document.querySelectorAll('.frames').forEach(row => {
+    const sheet = () => paper(opts.count, opts.caption.trim());
+    row.querySelector('.tmpl').onclick = () => {
+      const g = sheet(), H = g.head + g.rows * g.fh + (g.rows - 1) * g.gy + g.foot;
+      const a = document.createElement('a'); a.href = template(g, H);
+      a.download = 'photobooth-template-' + frameKey(g) + '-' + g.W + 'x' + H + '.png';
+      document.body.append(a); a.click(); a.remove();
+    };
+    row.querySelector('input[type=file]').onchange = async e => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try { await loadFrame(f, frameKey(sheet())); paintOpts(); }
+      catch { status("couldn't read that picture. a PNG works best."); }
+    };
+    row.querySelector('.clr').onclick = () => { dropFrame(frameKey(sheet())); paintOpts(); };
+  });
+  KEYS.forEach(k => { try { const v = localStorage.getItem('booth-frame-' + k); if (v) keepFrame(k, v); } catch {} });
   $('#viewBtn').onclick = () => setView(view === 'strip' ? 'booth' : 'strip');
   $('#backBtn').onclick = () => { send({ t: 'back' }); backToBooth(); };
   $('#againBtn').onclick = () => { send({ t: 'again' }); resetShots(); };
