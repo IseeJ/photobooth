@@ -93,10 +93,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 .band { position: absolute; left: 0; right: 0; height: 1.5cqw; pointer-events: none;
   background: repeating-linear-gradient(115deg, #B33A2B 0 1.5cqw, transparent 1.5cqw 3cqw, #2B5390 3cqw 4.5cqw, transparent 4.5cqw 6cqw); }
 .band.t { top: 0; } .band.b { bottom: 0; }
-.notch { position: absolute; width: 2.3cqw; height: 2.3cqw; border-radius: 50%;
-  background: rgba(0, 0, 0, .13); transform: translate(-50%, -50%); pointer-events: none; }
-.notch.l { left: 0; } .notch.r { left: 100%; }
-.tear { position: absolute; left: 6%; right: 6%; border-top: 1px dashed currentColor; opacity: .4; pointer-events: none; }
 
 .shots { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .shot { position: relative; isolation: isolate; aspect-ratio: 4 / 3; padding: 0; background: none; border: 1px dashed var(--line); color: var(--muted); cursor: pointer; overflow: hidden; }
@@ -124,8 +120,8 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
 .pick[disabled]:hover { color: var(--muted); }
 .row .field { flex: 1; padding: 2px; }
 .small { color: var(--muted); font-size: 13px; margin: -6px 0 0 5.6em; }
-.small.frames { margin-left: 0; }
-.small.frames .link { font-size: 13px; }
+.small.frames, .small.backs { margin-left: 0; }
+.small.frames .link, .small.backs .link { font-size: 13px; }
 
 /* print */
 #print { text-align: center; }
@@ -204,7 +200,7 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
       <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
       <div class="row"><span>theme</span><span class="row" data-pick="theme"></span></div>
-      <p class="small frames" hidden><button class="link tmpl" type="button">download the template</button> · <label class="link up">upload your PNG<input type="file" accept="image/png,image/*" hidden></label><span class="has"> · <button class="link clr" type="button">remove it</button></span></p>
+      <p class="small frames" hidden><span class="preset"></span><button class="link tmpl" type="button">download the template</button> · <label class="link up">upload your PNG<input type="file" accept="image/png,image/*" hidden></label><span class="has"> · <button class="link clr" type="button">remove it</button></span></p>
       <div class="row"><span><label for="caption">note</label></span><input class="field cap" id="caption" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
     </div>
   </section>
@@ -225,8 +221,9 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       <div class="row"><span>film</span><span class="row" data-pick="filter"></span></div>
       <div class="row"><span>paper</span><span class="row" data-pick="paper"></span></div>
       <div class="row"><span>theme</span><span class="row" data-pick="theme"></span></div>
-      <p class="small frames" hidden><button class="link tmpl" type="button">download the template</button> · <label class="link up">upload your PNG<input type="file" accept="image/png,image/*" hidden></label><span class="has"> · <button class="link clr" type="button">remove it</button></span></p>
+      <p class="small frames" hidden><span class="preset"></span><button class="link tmpl" type="button">download the template</button> · <label class="link up">upload your PNG<input type="file" accept="image/png,image/*" hidden></label><span class="has"> · <button class="link clr" type="button">remove it</button></span></p>
       <div class="row"><span>behind</span><span class="row" data-pick="back"></span></div>
+      <p class="small backs" hidden><label class="link up">upload a picture<input type="file" accept="image/*" hidden></label><span class="has"> · <button class="link clr" type="button">take it off</button></span></p>
       <div class="row"><span><label for="caption2">note</label></span><input class="field cap" id="caption2" maxlength="36" placeholder="written under the photos" autocomplete="off"></div>
       <p class="small">the strip changes as you do. save as many versions as you like.</p>
     </div>
@@ -268,20 +265,40 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   const THEMES = {
     none:   { label: 'none' },
     post:   { label: 'post' },      // stamp edges, airmail bands, a postmark
-    ticket: { label: 'ticket' },    // punched edges and a tear line
     album:  { label: 'album' },     // white prints with corner mounts
     // these five are whole looks: picking one also sets the film and the paper
-    romcom:    { label: 'romcom',    set: { filter: 'vintage', paper: 'cream' } },   // hearts in the gaps
+    ticket:    { label: 'ticket',    set: { filter: 'bw',      paper: 'cream' } },   // a boarding pass
     red:       { label: 'red',       set: { filter: 'romcom',  paper: 'black' } },   // red rules and a seal
-    whimsy:    { label: 'whimsy',    set: { filter: 'colour',  paper: 'white' } },   // sparkles and a wavy line
     sepia:     { label: 'sepia',     set: { filter: 'sepia',   paper: 'cream' } },   // double rule, small ornament
     starfruit: { label: 'starfruit', set: { filter: 'colour',  paper: 'cream' } },   // the cat, as stickers
     tofu:      { label: 'tofu',      set: { filter: 'tofu',    paper: 'white' } },   // His Royal Fluffiness, in gold
-    yours:     { label: 'yours',     set: { filter: 'colour',  paper: 'white' } },   // a frame you drew yourself, over the sheet
+    yours:     { label: 'upload yours',     set: { filter: 'colour',  paper: 'white' } },   // a frame you drew yourself, over the sheet
   };
   const MINE = 'yours';   // the theme that wears a frame you drew yourself
   const EXACT = { curtain: 8, romcom: 0, tofu: 13, golden: 13 };   // films whose print repeats the live filter exactly (value: grain)
   // a plain coloured surface, with paper grain, for the strip to lie on in the saved picture
+  /* ──────────────────────────────────────────────────────────────────────────
+     YOUR OWN PNGs.  Put the files beside this page and name them here, and they
+     show up as picks next to "upload yours" — no uploading needed.
+
+     Frames go under the layout they were drawn for: the key is columns x photos,
+     so '1x2' '1x3' '1x4' '1x6' are one column and '2x4' '2x6' are two across.
+     Use the template in the booth to get the right size for each.
+
+     A data: URI always works.  A plain path works when the page is opened from
+     a web address; opened straight from a folder some browsers will show it but
+     refuse to save the strip, so paste the file as a data: URI if that happens.
+     ────────────────────────────────────────────────────────────────────────── */
+  const MY_FRAMES = {
+    // '1x4': [{ label: 'stars', src: 'frames/stars-4.png' },
+    //         { label: 'hearts', src: 'frames/hearts-4.png' }],
+    // '1x3': [{ label: 'stars', src: 'frames/stars-3.png' }],
+  };
+  const MY_BACKDROPS = [
+    // { label: 'denim', src: 'backdrops/denim.jpg' },
+    // { label: 'tiles', src: 'backdrops/tiles.jpg' },
+  ];
+
   const BACKS = {
     none:  { label: 'none' },
     blue:  { label: 'blue',  color: '#8499B0' },
@@ -290,6 +307,9 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     rose:  { label: 'rose',  color: '#D9AFAE' },
     ink:   { label: 'ink',   color: '#2A2A2E' },
   };
+  MY_BACKDROPS.forEach((b, i) => { BACKS['own' + i] = { label: b.label, color: '#DCD7CD', src: b.src }; });
+  BACKS.yours = { label: 'upload yours', color: '#DCD7CD' };   // one of your own; that colour until it arrives
+  const MYBACK = 'yours';
   // Starfruit the cat, cut out as die-cut stickers
   const CAT_SRC = {
     bow: 'data:image/webp;base64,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',
@@ -397,9 +417,23 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     if (frames.length > opts.count) frames.length = opts.count;
     while (frames.length < opts.count) frames.push(null);
     const has = !!frameFor(paper(opts.count, opts.caption.trim()));
+    const mine = MY_FRAMES[frameKey(paper(opts.count, opts.caption.trim()))] || [];
+    document.querySelectorAll('.preset').forEach(host => {
+      host.textContent = '';
+      mine.forEach(f => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'link'; b.textContent = f.label;
+        b.onclick = () => { useListed(f.src); };
+        host.append(b, document.createTextNode(' · '));
+      });
+    });
     document.querySelectorAll('.frames').forEach(el => {
-      el.hidden = opts.theme !== 'yours';
+      el.hidden = opts.theme !== MINE;
       el.querySelector('.has').hidden = !has;
+    });
+    document.querySelectorAll('.backs').forEach(el => {
+      el.hidden = opts.back !== MYBACK;
+      el.querySelector('.has').hidden = !backdropReady();
     });
     paintShots();
     refresh();
@@ -488,17 +522,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
         sheet.append(cell);
       });
       sheet.append(Object.assign(document.createElement('div'), { className: 'foot' }));
-      if (opts.theme === 'ticket') {
-        for (let k = 1; k < g.rows; k++) {
-          const top = (g.head + k * g.fh + (k - .5) * g.gy) / H * 100 + '%';
-          ['l', 'r'].forEach(side => {
-            const el = document.createElement('span'); el.className = 'notch ' + side;
-            el.style.top = top; sheet.append(el);
-          });
-        }
-        const tear = document.createElement('span'); tear.className = 'tear';
-        tear.style.bottom = (g.foot * .88 / H * 100) + '%'; sheet.append(tear);
-      }
       if (THEMES[opts.theme].set || STAMP(opts.theme)) sheet.append(Object.assign(document.createElement('canvas'), { className: 'decor' }));
     }
     const dc = sheet.querySelector('.decor');
@@ -828,8 +851,8 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
   function paper(n, cap) {
     const g = opts.shape === 'card' && cardable(n)
       // a drawn frame is made for one size of sheet, so those themes keep the head fixed
-      ? { cols: 2, rows: n / 2, W: 1200, M: 60, fw: 525, fh: 540, gx: 30, gy: 24, head: cap || opts.theme === MINE ? 230 : 110, foot: 130 }
-      : { cols: 1, rows: n, W: W, M: M, fw: FW, fh: FH, gx: 0, gy: GAP, head: M, foot: FOOT };
+      ? { cols: 2, rows: n / 2, W: 1200, M: 60, fw: 525, fh: 540, gx: 30, gy: 24, head: cap || opts.theme === MINE || opts.theme === 'ticket' ? 230 : 110, foot: 130 }
+      : { cols: 1, rows: n, W: W, M: M, fw: FW, fh: FH, gx: 0, gy: GAP, head: opts.theme === 'ticket' ? 320 : M, foot: FOOT };
     return g;
   }
   const PAD = { album: .035, post: .035 };   // how far a theme insets the photo in its frame
@@ -888,21 +911,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       x.closePath(); x.fill();
     }
     x.restore();
-  }
-  // theme furniture that sits under the photos
-  function dressPaper(x, g, H, P) {
-    if (opts.theme === 'ticket') {
-      x.fillStyle = inkA(P.ink, .13);
-      const r = g.M * .34;
-      for (let k = 1; k < g.rows; k++) {
-        const cy = g.head + k * g.fh + (k - .5) * g.gy;
-        x.beginPath(); x.arc(0, cy, r, 0, 7); x.fill();
-        x.beginPath(); x.arc(g.W, cy, r, 0, 7); x.fill();
-      }
-      x.save(); x.strokeStyle = inkA(P.ink, .35); x.lineWidth = 2; x.setLineDash([11, 11]);
-      const ty = H - g.foot * .88;
-      x.beginPath(); x.moveTo(g.M * .5, ty); x.lineTo(g.W - g.M * .5, ty); x.stroke(); x.restore();
-    }
   }
   // the mat each photo sits on; returns how far the photo is inset
   function dressFrame(x, px, py, pw, ph, P) {
@@ -966,26 +974,81 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     keepFrame(key, clean);
     try { if (clean.length < 2.5e6) localStorage.setItem('booth-frame-' + key, clean); } catch {}
   }
+  // one of the frames listed at the top, into the slot for this layout
+  function useListed(src) {
+    const key = frameKey(paper(opts.count, opts.caption.trim()));
+    const im = listed(src);
+    if (!im) { setTimeout(() => useListed(src), 180); return; }   // still being read
+    keepFrame(key, im.src);
+    try { if (im.src.length < 2.5e6) localStorage.setItem('booth-frame-' + key, im.src); } catch {}
+    paintOpts();
+  }
   function dropFrame(key) {
     delete FRAMES[key];
     try { localStorage.removeItem('booth-frame-' + key); } catch {}
     sheetSig = ''; if (!$('#booth').hidden) paintShots(); refresh();
   }
+  // the surface the strip is laid on, when it is a picture of your own
+  let BACKDROP = null;
+  const backdropReady = () => (BACKDROP && BACKDROP.complete && BACKDROP.naturalWidth ? BACKDROP : null);
+  // the PNGs listed at the top: read once, then held as pictures
+  const READY = {};
+  function listed(src) {
+    let im = READY[src];
+    if (im === undefined) {
+      READY[src] = null;
+      (async () => {
+        let url = src;
+        // through a data: URI where we can, so the saved strip is never blocked
+        if (!src.startsWith('data:')) {
+          try {
+            const b = await (await fetch(src)).blob();
+            url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+          } catch {}
+        }
+        const pic = new Image();
+        pic.onload = () => { sheetSig = ''; if (!$('#booth').hidden) paintShots(); refresh(); };
+        pic.src = url; READY[src] = pic;
+      })();
+      return null;
+    }
+    return im && im.complete && im.naturalWidth ? im : null;
+  }
+  function holdBackdrop(url) {
+    const im = new Image();
+    im.onload = () => refresh();
+    im.src = url; BACKDROP = im;
+  }
+  async function takeBackdrop(file) {
+    const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+    const im = new Image(); im.src = url; await im.decode();
+    // down to a sensible size, so it keeps well and draws quickly
+    const k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const small = c.toDataURL('image/jpeg', .9);
+    holdBackdrop(small);
+    try { localStorage.setItem('booth-backdrop', small); } catch {}
+  }
+  function dropBackdrop() {
+    BACKDROP = null;
+    try { localStorage.removeItem('booth-backdrop'); } catch {}
+    refresh();
+  }
+
   // a blank sheet with the photo windows marked, to draw over
   function template(g, H) {
     const c = document.createElement('canvas'); c.width = g.W; c.height = H;
     const x = c.getContext('2d'), G = 'rgba(255,0,255,.6)', n = g.cols * g.rows;
     x.strokeStyle = G; x.fillStyle = G; x.lineWidth = 3; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.setLineDash([16, 12]); x.strokeRect(1.5, 1.5, g.W - 3, H - 3);
+    x.strokeRect(1.5, 1.5, g.W - 3, H - 3);
     for (let i = 0; i < n; i++) {
       const px = g.M + (i % g.cols) * (g.fw + g.gx), py = g.head + Math.floor(i / g.cols) * (g.fh + g.gy);
       x.strokeRect(px, py, g.fw, g.fh);
-      x.setLineDash([]);
       x.font = `${Math.round(g.fw * .055)}px "Courier Prime", "Courier New", monospace`;
       x.fillText('photo ' + (i + 1), px + g.fw / 2, py + g.fh / 2);
-      x.setLineDash([16, 12]);
     }
-    x.setLineDash([]);
     const t = Math.round(g.W * .019), ty = H - g.foot * .42;
     x.font = `${t}px "Courier Prime", "Courier New", monospace`;
     x.fillText('draw anywhere on this sheet · keep it ' + g.W + ' x ' + H, g.W / 2, ty);
@@ -1058,12 +1121,67 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       rail(x, 'P A R   A V I O N', g.M * .42, H * .5, g.W * .013, inkA(P.ink, .4));
       postmark(x, g, H, P);
     }
-    if (th === 'romcom') {
-      x.strokeStyle = inkA(P.ink, .3); x.lineWidth = 2;
-      x.strokeRect(g.M * .34, g.M * .34, g.W - g.M * .68, H - g.M * .68);
-      x.fillStyle = '#C2473F';
-      for (let k = 1; k < g.rows; k++) heart(x, g.W / 2, gapY(k), Math.max(g.gy, g.gx) * .62);
-      heart(x, g.M * .5 + 4, bottom + g.foot * .5, g.M * .22); heart(x, g.W - g.M * .5 - 4, bottom + g.foot * .5, g.M * .22);
+    if (th === 'ticket') {
+      // a boarding pass: a red corner ribbon, the flight across the head,
+      // a perforation above the photos, a rail of small print and a barcode at the foot
+      const RED = '#D5262B', mono = (sz, w) => `${w || ''} ${Math.round(sz)}px "Courier Prime", "Courier New", monospace`.trim();
+      const T = new Date(), hh = T.getHours(), tag = (code || 'BOOTH').toUpperCase();
+      const ch = i => tag.charCodeAt(i % tag.length);
+      const when = String(T.getDate()).padStart(2, '0') + ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][T.getMonth()];
+      const clock = ((hh % 12) || 12) + ':' + String(T.getMinutes()).padStart(2, '0') + (hh < 12 ? 'AM' : 'PM');
+      const flight = 'AIR ' + (100 + (ch(0) * 7 + tag.length * 13) % 800);
+      const gate = tag[0] + (10 + ch(1) % 50), seat = (100 + ch(2) % 90) + '';
+      const u = g.W / 1200;                     // everything scales off the sheet width
+      x.textBaseline = 'middle';
+
+      // the red rule along the top, and the ribbon over the corner
+      x.fillStyle = RED; x.fillRect(0, 0, g.W, 7 * u);
+      const rw = 74 * u, far = g.head * .92;
+      x.save(); x.translate(0, 0); x.beginPath();
+      x.moveTo(far, 0); x.lineTo(far + rw, 0); x.lineTo(0, far + rw); x.lineTo(0, far); x.closePath();
+      x.fillStyle = RED; x.fill();
+      x.save(); x.translate((far + rw / 2) / 2, (far + rw / 2) / 2); x.rotate(-Math.PI / 4);
+      x.fillStyle = '#FFF'; x.textAlign = 'center';
+      const band = 'B O A R D I N G   P A S S', room = far * Math.SQRT2 * .78;
+      let fs = 26 * u; x.font = mono(fs, 'bold');
+      while (x.measureText(band).width > room && fs > 8) { fs -= 1; x.font = mono(fs, 'bold'); }
+      x.fillText(band, 0, 0);
+      x.restore(); x.restore();
+
+      // the flight, and the fields beside it
+      const label = (t, lx, ly, sz) => { x.fillStyle = inkA(P.ink, .55); x.font = mono(sz); x.textAlign = 'left'; x.fillText(t, lx, ly); };
+      const value = (t, lx, ly, sz) => { x.fillStyle = P.ink; x.font = mono(sz, 'bold'); x.textAlign = 'left'; x.fillText(t, lx, ly); };
+      const hx = g.M + (g.cols > 1 ? 150 * u : 205 * u), mid = g.head * .46;
+      label('FLIGHT', hx, mid - 44 * u, 19 * u); value(flight, hx, mid - 12 * u, 40 * u);
+      label('FROM', hx, mid + 28 * u, 19 * u); value('YOU', hx, mid + 66 * u, 52 * u);
+      const px0 = hx + 165 * u;
+      x.fillStyle = P.ink; x.font = mono(40 * u); x.fillText('\u2708', px0, mid + 62 * u);
+      label('TO', px0 + 62 * u, mid + 28 * u, 19 * u); value('ME', px0 + 62 * u, mid + 66 * u, 52 * u);
+      const col = g.W - g.M - 300 * u;
+      [['DATE', when], ['GATE', gate], ['TIME', clock], ['SIT', seat]].forEach((f, i) => {
+        const fx = col + (i % 2) * 165 * u, fy = mid - 30 * u + Math.floor(i / 2) * 74 * u;
+        label(f[0], fx, fy, 19 * u); value(f[1], fx, fy + 30 * u, 29 * u);
+      });
+
+      // the perforation the stub tears along
+      const ty = g.head - 26 * u, r = 20 * u;
+      x.fillStyle = inkA(P.ink, .16);
+      x.beginPath(); x.arc(0, ty, r, 0, 7); x.fill();
+      x.beginPath(); x.arc(g.W, ty, r, 0, 7); x.fill();
+      x.save(); x.strokeStyle = inkA(P.ink, .4); x.lineWidth = 2; x.setLineDash([11, 11]);
+      x.beginPath(); x.moveTo(r * 1.6, ty); x.lineTo(g.W - r * 1.6, ty); x.stroke(); x.restore();
+
+      // the small print up the right edge
+      rail(x, 'GATE CLOSES 25 MINUTES BEFORE DEPARTURE', g.W - g.M * .42, (g.head + H - g.foot) / 2, 17 * u, RED);
+
+      // and the barcode over the date
+      const bw = Math.min(g.W * .4, 420 * u), bh = Math.min(g.foot * (g.cols > 1 ? .3 : .26), 70 * u);
+      const bx = g.W / 2 - bw / 2, by = bottom + g.foot * (g.cols > 1 ? .26 : .17) - bh / 2;
+      x.fillStyle = P.ink;
+      for (let i = 0, lx = bx; lx < bx + bw - 2; i++) {
+        const w = 2 * u * (1 + (ch(i) + i * 7) % 4), gap = 2 * u * (1 + (ch(i + 3) + i) % 3);
+        x.fillRect(lx, by, w, bh); lx += w + gap;
+      }
     }
     if (th === 'red') {
       x.fillStyle = '#B3201F';
@@ -1072,17 +1190,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       x.fillRect(sx, sy, s, s);
       x.strokeStyle = P.bg; x.lineWidth = 2; x.strokeRect(sx + s * .2, sy + s * .2, s * .6, s * .6);
       x.beginPath(); x.moveTo(sx + s * .5, sy + s * .2); x.lineTo(sx + s * .5, sy + s * .8); x.stroke();
-    }
-    if (th === 'whimsy') {
-      const cols = ['#E8A33D', '#D9698C', '#5B8FD9'];
-      for (let k = 0; k < g.rows; k++) {
-        x.fillStyle = cols[k % 3]; sparkle(x, g.M * .5, rowY(k) + g.fh * (k % 2 ? .72 : .22), g.M * .26);
-        x.fillStyle = cols[(k + 1) % 3]; sparkle(x, g.W - g.M * .5, rowY(k) + g.fh * (k % 2 ? .3 : .8), g.M * .2);
-      }
-      x.strokeStyle = cols[1]; x.lineWidth = 3; x.beginPath();
-      const wy = bottom + g.foot * .14, x0 = g.W * .32, x1 = g.W * .68;
-      for (let px = x0; px <= x1; px += 4) x.lineTo(px, wy + Math.sin((px - x0) / 14) * 6);
-      x.stroke();
     }
     if (th === 'sepia') {
       x.strokeStyle = inkA(P.ink, .38); x.lineWidth = 2;
@@ -1128,7 +1235,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     const H = g.head + g.rows * g.fh + (g.rows - 1) * g.gy + g.foot;
     const c = document.createElement('canvas'); c.width = g.W; c.height = H; const x = c.getContext('2d');
     x.fillStyle = P.bg; x.fillRect(0, 0, g.W, H);
-    dressPaper(x, g, H, P);
     list.forEach((f, i) => {
       const d = document.createElement('canvas'); d.width = FW; d.height = FH;
       const dx = d.getContext('2d', { willReadFrequently: true }); dx.drawImage(f.c, 0, 0); develop(dx, opts.filter);
@@ -1154,7 +1260,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       const fy = H - g.foot / 2;
       x.globalAlpha = .6; x.font = '22px "Courier Prime", "Courier New", monospace';
       x.textAlign = 'center'; x.fillText(date.split('').join(' '), g.W / 2, fy);
-      if (opts.theme === 'ticket') { x.textAlign = 'left'; x.fillText('ADMIT ONE', g.M, fy); }
       x.globalAlpha = 1;
     } else {
       const top = H - g.foot;
@@ -1163,7 +1268,6 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       x.globalAlpha = .6; x.font = '26px "Courier Prime", "Courier New", monospace';
       const dy = cap ? top + 152 : top + 112;
       x.fillText(date.split('').join(' '), g.W / 2, dy);
-      if (opts.theme === 'ticket') { x.textAlign = 'left'; x.fillText('ADMIT ONE', g.M, dy); }
       x.globalAlpha = 1;
     }
     return c;
@@ -1174,6 +1278,13 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     const sw = strip.width * k, sh = strip.height * k, ow = Math.round(Math.max(sw * 1.9, oh * .75));
     const c = document.createElement('canvas'); c.width = ow; c.height = oh; const x = c.getContext('2d');
     x.fillStyle = BACKS[opts.back].color; x.fillRect(0, 0, ow, oh);
+    const spec = BACKS[opts.back];
+    const own = opts.back === MYBACK ? backdropReady() : (spec.src ? listed(spec.src) : null);
+    if (own) {   // your own picture, filling the frame without stretching it
+      const sc = Math.max(ow / own.naturalWidth, oh / own.naturalHeight);
+      const dw = own.naturalWidth * sc, dh = own.naturalHeight * sc;
+      x.drawImage(own, (ow - dw) / 2, (oh - dh) / 2, dw, dh);
+    }
     // paper grain: a small tile of light and dark specks, repeated
     const t = document.createElement('canvas'); t.width = t.height = 256;
     const tx = t.getContext('2d'), d = tx.createImageData(256, 256);
@@ -1181,9 +1292,9 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
       const v = Math.random(); d.data[i] = d.data[i + 1] = d.data[i + 2] = v < .5 ? 0 : 255; d.data[i + 3] = Math.random() * 22;
     }
     tx.putImageData(d, 0, 0);
-    x.fillStyle = x.createPattern(t, 'repeat'); x.fillRect(0, 0, ow, oh);
-    // a few loose fibres
-    for (let i = 0; i < 260; i++) {
+    if (!own) { x.fillStyle = x.createPattern(t, 'repeat'); x.fillRect(0, 0, ow, oh); }
+    // a few loose fibres, on paper only
+    for (let i = 0; !own && i < 260; i++) {
       const fx = Math.random() * ow, fy = Math.random() * oh, a = Math.random() * Math.PI, l = 8 + Math.random() * 26;
       x.strokeStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${.03 + Math.random() * .05})`; x.lineWidth = 1;
       x.beginPath(); x.moveTo(fx, fy); x.lineTo(fx + Math.cos(a) * l, fy + Math.sin(a) * l); x.stroke();
@@ -1290,6 +1401,18 @@ h1 { font-size: 15px; font-weight: 700; letter-spacing: .32em; text-transform: u
     row.querySelector('.clr').onclick = () => { dropFrame(frameKey(sheet())); paintOpts(); };
   });
   KEYS.forEach(k => { try { const v = localStorage.getItem('booth-frame-' + k); if (v) keepFrame(k, v); } catch {} });
+  // and the surface it is laid on
+  document.querySelectorAll('.backs').forEach(row => {
+    row.querySelector('input[type=file]').onchange = async e => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try { await takeBackdrop(f); paintOpts(); }
+      catch { status("couldn't read that picture."); }
+    };
+    row.querySelector('.clr').onclick = () => { dropBackdrop(); paintOpts(); };
+  });
+  try { const v = localStorage.getItem('booth-backdrop'); if (v) holdBackdrop(v); } catch {}
   $('#viewBtn').onclick = () => setView(view === 'strip' ? 'booth' : 'strip');
   $('#backBtn').onclick = () => { send({ t: 'back' }); backToBooth(); };
   $('#againBtn').onclick = () => { send({ t: 'again' }); resetShots(); };
